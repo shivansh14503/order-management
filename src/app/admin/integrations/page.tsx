@@ -1,0 +1,285 @@
+import type { Metadata } from "next";
+import { Mail, MessageCircle, ReceiptIndianRupee } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Flash } from "@/components/ui/flash";
+import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
+import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
+import { PageHeader } from "@/components/ui/page-header";
+import { TabLinks } from "@/components/ui/tabs";
+import { Table, Td, Th } from "@/components/ui/table";
+import { requirePageRole } from "@/lib/auth";
+import { cn } from "@/lib/cn";
+import { db } from "@/lib/db";
+import { decryptJson } from "@/lib/integrations";
+import { EVENT_LABEL, TEMPLATE_VARIABLES, type NotifyEvent } from "@/lib/notify-events";
+import { DEFAULT_TALLY } from "@/lib/tally";
+import { saveIntegration, saveTemplate, testSend } from "./actions";
+
+export const metadata: Metadata = { title: "Integrations" };
+
+const TABS = [
+  { key: "channels", label: "Email, WhatsApp & Tally" },
+  { key: "templates", label: "Message templates" },
+  { key: "log", label: "Delivery log" },
+];
+
+export default async function IntegrationsPage({ searchParams }: PageProps<"/admin/integrations">) {
+  await requirePageRole("ADMIN");
+  const sp = await searchParams;
+  const tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as string) : "channels";
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Integrations" subtitle="Alerts only go out on channels that are switched on. Everything is logged either way." />
+      <TabLinks tabs={TABS.map((t) => ({ ...t, href: `/admin/integrations?tab=${t.key}` }))} active={tab} />
+      <Flash ok={sp.ok} error={sp.error} />
+      {tab === "channels" ? <Channels /> : tab === "templates" ? <Templates /> : <Log />}
+    </div>
+  );
+}
+
+function SecretField({ name, label, saved }: { name: string; label: string; saved: boolean }) {
+  return (
+    <Label text={label}>
+      <Input name={name} type="password" autoComplete="new-password" placeholder={saved ? "Saved (leave blank to keep)" : "Not set"} />
+    </Label>
+  );
+}
+
+function OnOff({ on }: { on: boolean }) {
+  return <span className={cn("rounded-pill px-3 py-0.5 text-xs", on ? "bg-leaf text-white" : "bg-ink/10")}>{on ? "On" : "Off"}</span>;
+}
+
+async function Channels() {
+  const rows = await db.integration.findMany();
+  const get = (k: "EMAIL" | "WHATSAPP" | "TALLY") => {
+    const r = rows.find((x) => x.kind === k);
+    return { enabled: r?.enabled ?? false, provider: r?.provider ?? "", s: (r?.settings ?? {}) as Record<string, string>, secrets: decryptJson(r?.secretsEnc ?? null) };
+  };
+  const email = get("EMAIL");
+  const wa = get("WHATSAPP");
+  const tally = get("TALLY");
+  const t = { ...DEFAULT_TALLY, ...tally.s };
+
+  return (
+    <div className="grid gap-6 xl:grid-cols-2">
+      <LeafCard tone="white">
+        <div className="flex items-center justify-between">
+          <CardTitle className="flex items-center gap-2">
+            <Mail className="size-5" aria-hidden /> Email
+          </CardTitle>
+          <OnOff on={email.enabled} />
+        </div>
+        <form action={saveIntegration} className="mt-4 grid gap-3 sm:grid-cols-2">
+          <input type="hidden" name="kind" value="EMAIL" />
+          <Label text="Provider">
+            <Select name="provider" defaultValue={email.provider || "smtp"}>
+              <option value="smtp">SMTP (Gmail, Zoho, any mail server)</option>
+              <option value="resend">Resend</option>
+            </Select>
+          </Label>
+          <Label text="From name">
+            <Input name="fromName" defaultValue={email.s.fromName ?? "SnoBite"} />
+          </Label>
+          <Label text="From email">
+            <Input name="fromEmail" type="email" defaultValue={email.s.fromEmail ?? ""} />
+          </Label>
+          <Label text="Reply-to">
+            <Input name="replyTo" type="email" defaultValue={email.s.replyTo ?? ""} />
+          </Label>
+          <Label text="SMTP host">
+            <Input name="host" defaultValue={email.s.host ?? ""} placeholder="smtp.gmail.com" />
+          </Label>
+          <Label text="SMTP port">
+            <Input name="port" defaultValue={email.s.port ?? "587"} />
+          </Label>
+          <Label text="SMTP user">
+            <Input name="user" defaultValue={email.s.user ?? ""} />
+          </Label>
+          <SecretField name="password" label="SMTP password" saved={!!email.secrets.password} />
+          <SecretField name="apiKey" label="Resend API key" saved={!!email.secrets.apiKey} />
+          <label className="flex items-center gap-2 self-end pb-2 text-sm">
+            <input type="checkbox" name="enabled" defaultChecked={email.enabled} className="size-4 accent-leaf" /> Send emails
+          </label>
+          <Button type="submit" className="w-fit">
+            Save email
+          </Button>
+        </form>
+        <form action={testSend} className="mt-4 flex gap-2 border-t border-ink/10 pt-4">
+          <input type="hidden" name="channel" value="EMAIL" />
+          <Input name="to" type="email" placeholder="Send a test to…" aria-label="Test email address" className="flex-1" />
+          <Button type="submit" size="sm" variant="outline">
+            Test send
+          </Button>
+        </form>
+      </LeafCard>
+
+      <LeafCard tone="white">
+        <div className="flex items-center justify-between">
+          <CardTitle className="flex items-center gap-2">
+            <MessageCircle className="size-5" aria-hidden /> WhatsApp
+          </CardTitle>
+          <OnOff on={wa.enabled} />
+        </div>
+        <p className="mt-1 text-sm text-ink/70">
+          Meta WhatsApp Cloud API. Every event needs a template approved by Meta: put its name on the event in Message templates. Partners only get
+          WhatsApp alerts when they have agreed to them.
+        </p>
+        <form action={saveIntegration} className="mt-4 grid gap-3 sm:grid-cols-2">
+          <input type="hidden" name="kind" value="WHATSAPP" />
+          <input type="hidden" name="provider" value="meta" />
+          <Label text="Phone number ID">
+            <Input name="phoneNumberId" defaultValue={wa.s.phoneNumberId ?? ""} />
+          </Label>
+          <Label text="Business number">
+            <Input name="businessNumber" defaultValue={wa.s.businessNumber ?? ""} placeholder="+91" />
+          </Label>
+          <SecretField name="accessToken" label="Access token" saved={!!wa.secrets.accessToken} />
+          <Label text="Template language">
+            <Input name="language" defaultValue={wa.s.language ?? "en"} />
+          </Label>
+          <Label text="Template variables, in order" className="sm:col-span-2">
+            <Input name="paramOrder" defaultValue={wa.s.paramOrder ?? "order_number"} placeholder="order_number,company,total" />
+          </Label>
+          <label className="flex items-center gap-2 pb-2 text-sm">
+            <input type="checkbox" name="enabled" defaultChecked={wa.enabled} className="size-4 accent-leaf" /> Send WhatsApp messages
+          </label>
+          <Button type="submit" className="w-fit">
+            Save WhatsApp
+          </Button>
+        </form>
+        <form action={testSend} className="mt-4 flex flex-wrap gap-2 border-t border-ink/10 pt-4">
+          <input type="hidden" name="channel" value="WHATSAPP" />
+          <Input name="to" placeholder="Phone for a test" aria-label="Test phone" />
+          <Input name="templateName" placeholder="Approved template name" aria-label="Template name" />
+          <Button type="submit" size="sm" variant="outline">
+            Test send
+          </Button>
+        </form>
+      </LeafCard>
+
+      <LeafCard tone="white" className="xl:col-span-2">
+        <div className="flex items-center justify-between">
+          <CardTitle className="flex items-center gap-2">
+            <ReceiptIndianRupee className="size-5" aria-hidden /> Tally
+          </CardTitle>
+          <span className="rounded-pill bg-mint px-3 py-0.5 text-xs">XML export</span>
+        </div>
+        <p className="mt-1 text-sm text-ink/70">
+          Each order page has a “Download Tally vouchers” link: a Sales voucher with GST (CGST + SGST in your state, IGST outside it) and a Receipt per
+          payment, ready for Gateway of Tally → Import → Vouchers. Ledger names must match your Tally company exactly. The automatic push through an
+          office agent comes later.
+        </p>
+        <form action={saveIntegration} className="mt-4 grid gap-3 sm:grid-cols-3">
+          <input type="hidden" name="kind" value="TALLY" />
+          <input type="hidden" name="provider" value="xml" />
+          <Label text="Tally company name">
+            <Input name="company" defaultValue={t.company} />
+          </Label>
+          <Label text="Sales ledger">
+            <Input name="salesLedger" defaultValue={t.salesLedger} />
+          </Label>
+          <Label text="Bank ledger (receipts)">
+            <Input name="bankLedger" defaultValue={t.bankLedger} />
+          </Label>
+          <Label text="CGST ledger">
+            <Input name="cgstLedger" defaultValue={t.cgstLedger} />
+          </Label>
+          <Label text="SGST ledger">
+            <Input name="sgstLedger" defaultValue={t.sgstLedger} />
+          </Label>
+          <Label text="IGST ledger">
+            <Input name="igstLedger" defaultValue={t.igstLedger} />
+          </Label>
+          <input type="hidden" name="enabled" value="on" />
+          <Button type="submit" className="w-fit">
+            Save Tally ledgers
+          </Button>
+        </form>
+      </LeafCard>
+    </div>
+  );
+}
+
+async function Templates() {
+  const templates = await db.notificationTemplate.findMany({ orderBy: [{ event: "asc" }, { audience: "asc" }, { channel: "asc" }] });
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm">
+        Variables you can use: {TEMPLATE_VARIABLES.map((v) => <code key={v} className="mr-1 rounded bg-mint px-1">{`{{${v}}}`}</code>)}
+      </p>
+      {templates.map((t) => (
+        <LeafCard key={t.id} tone="white">
+          <form action={saveTemplate} className="flex flex-col gap-3">
+            <input type="hidden" name="id" value={t.id} />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle>
+                {EVENT_LABEL[t.event as NotifyEvent] ?? t.event} · {t.channel === "EMAIL" ? "Email" : "WhatsApp"} to {t.audience === "TEAM" ? "SnoBite team" : "partner"}
+              </CardTitle>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="enabled" defaultChecked={t.enabled} className="size-4 accent-leaf" /> On
+              </label>
+            </div>
+            {t.channel === "EMAIL" ? (
+              <Label text="Subject">
+                <Input name="subject" defaultValue={t.subject ?? ""} />
+              </Label>
+            ) : (
+              <Label text="Approved Meta template name">
+                <Input name="providerName" defaultValue={t.providerName ?? ""} placeholder="e.g. order_dispatched" />
+              </Label>
+            )}
+            <Label text="Message">
+              <Textarea name="body" defaultValue={t.body} rows={t.channel === "EMAIL" ? 6 : 3} />
+            </Label>
+            <Button type="submit" size="sm" variant="outline" className="w-fit">
+              Save
+            </Button>
+          </form>
+        </LeafCard>
+      ))}
+    </div>
+  );
+}
+
+async function Log() {
+  const logs = await db.notificationLog.findMany({ orderBy: { createdAt: "desc" }, take: 150 });
+  const tone = { SENT: "bg-mint text-leaf-deep", FAILED: "bg-strawberry", SKIPPED: "bg-ink/10" };
+  return (
+    <LeafCard tone="white">
+      <CardTitle>Last 150 messages</CardTitle>
+      <Table className="mt-3">
+        <thead>
+          <tr>
+            <Th>When</Th>
+            <Th>Event</Th>
+            <Th>Channel</Th>
+            <Th>To</Th>
+            <Th>Status</Th>
+            <Th>Message</Th>
+          </tr>
+        </thead>
+        <tbody>
+          {logs.map((l) => (
+            <tr key={l.id}>
+              <Td className="whitespace-nowrap text-xs">
+                {new Intl.DateTimeFormat("en-IN", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(l.createdAt)}
+              </Td>
+              <Td>{EVENT_LABEL[l.event as NotifyEvent] ?? l.event}</Td>
+              <Td>{l.channel === "EMAIL" ? "Email" : "WhatsApp"}</Td>
+              <Td className="text-sm">{l.recipient}</Td>
+              <Td>
+                <span className={cn("whitespace-nowrap rounded-pill px-2 py-0.5 text-xs", tone[l.status])} title={l.error ?? undefined}>
+                  {l.status === "SKIPPED" ? "Not sent" : l.status === "SENT" ? "Sent" : "Failed"}
+                </span>
+                {l.error ? <span className="block text-xs text-ink/60">{l.error}</span> : null}
+              </Td>
+              <Td className="max-w-sm truncate text-xs text-ink/70" title={l.body}>
+                {l.body}
+              </Td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+    </LeafCard>
+  );
+}

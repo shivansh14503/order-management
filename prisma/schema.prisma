@@ -1,0 +1,481 @@
+// SnoBite white-label portal: data model.
+//
+// Money is always integer paise. Percentages are basis points (500 = 5%).
+// Every master rate is a row with an effective-from date: editing a rate adds a
+// row, so history is kept and old orders are never touched (they hold their
+// own snapshot of every rate used).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── People ─────────────────────────────
+
+enum UserRole {
+  ADMIN // full access, including masters and integrations
+  STAFF // SnoBite team member (production, accounts)
+  CUSTOMER // a partner's login, tied to one Customer
+}
+
+enum CustomerType {
+  WHITE_LABEL
+  BULK
+}
+
+model Customer {
+  id               String                @id @default(cuid())
+  companyName      String
+  contactName      String?
+  email            String?
+  phone            String?
+  whatsappOptIn    Boolean               @default(false)
+  gstin            String?
+  type             CustomerType          @default(WHITE_LABEL)
+  paymentTermId    String?
+  paymentTerm      PaymentTerm?          @relation(fields: [paymentTermId], references: [id])
+  creditLimitPaise Int?
+  notes            String?
+  active           Boolean               @default(true)
+  users            User[]
+  brands           CustomerBrand[]
+  addresses        Address[]
+  specialRates     CustomerProductRate[]
+  orders           Order[]
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  name         String
+  phone        String?
+  passwordHash String
+  role         UserRole
+  active       Boolean   @default(true)
+  customerId   String?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([customerId])
+}
+
+model CustomerBrand {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name       String
+  createdAt  DateTime @default(now())
+
+  @@unique([customerId, name])
+}
+
+model Address {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  label      String // "Warehouse", "Head office"
+  line1      String
+  line2      String?
+  city       String
+  state      String
+  pincode    String
+  phone      String?
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([customerId])
+}
+
+// ─────────────────────────── Product masters ───────────────────────────
+
+model Product {
+  id           String                @id @default(cuid())
+  bulkRates    ProductBulkRate[]
+  name         String                @unique
+  hsnCode      String?
+  gstBps       Int                   @default(500)
+  pastel       String                @default("banana") // colour token for tiles
+  sortOrder    Int                   @default(0)
+  active       Boolean               @default(true)
+  rates        ProductRate[]
+  specialRates CustomerProductRate[]
+  fills        ProductPouchFill[]
+  createdAt    DateTime              @default(now())
+  updatedAt    DateTime              @updatedAt
+}
+
+model ProductRate {
+  id             String   @id @default(cuid())
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  ratePerKgPaise Int
+  effectiveFrom  DateTime
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  @@index([productId, effectiveFrom])
+}
+
+// Per-kg rate for bulk (loose, no white label) orders.
+model ProductBulkRate {
+  id             String   @id @default(cuid())
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  ratePerKgPaise Int
+  effectiveFrom  DateTime
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  @@index([productId, effectiveFrom])
+}
+
+model CustomerProductRate {
+  id             String    @id @default(cuid())
+  customerId     String
+  customer       Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  ratePerKgPaise Int
+  effectiveFrom  DateTime
+  effectiveTo    DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([customerId, productId])
+}
+
+// ──────────────────────────── Pack masters ────────────────────────────
+
+model LabelSpec {
+  id       String      @id @default(cuid())
+  code     String      @unique // "2x4"
+  widthIn  Float
+  heightIn Float
+  rates    LabelRate[]
+  pouches  Pouch[]
+}
+
+model LabelRate {
+  id            String    @id @default(cuid())
+  labelSpecId   String
+  labelSpec     LabelSpec @relation(fields: [labelSpecId], references: [id], onDelete: Cascade)
+  ratePaise     Int
+  effectiveFrom DateTime
+  createdById   String?
+  createdAt     DateTime  @default(now())
+
+  @@index([labelSpecId, effectiveFrom])
+}
+
+model Pouch {
+  id            String             @id @default(cuid())
+  code          String             @unique // "4x6"
+  widthIn       Float
+  heightIn      Float
+  labelSpecId   String
+  labelSpec     LabelSpec          @relation(fields: [labelSpecId], references: [id])
+  // Label zone on the mockup, as fractions of the pouch face (0..1).
+  zoneX         Float              @default(0.25)
+  zoneY         Float              @default(0.3)
+  zoneW         Float              @default(0.5)
+  zoneH         Float              @default(0.45)
+  minQty        Int                @default(500)
+  qtyStep       Int                @default(100)
+  sortOrder     Int                @default(0)
+  active        Boolean            @default(true)
+  rates         PouchRate[]
+  shippingRates ShippingRate[]
+  fills         ProductPouchFill[]
+}
+
+model PouchRate {
+  id            String   @id @default(cuid())
+  pouchId       String
+  pouch         Pouch    @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  ratePaise     Int
+  effectiveFrom DateTime
+  createdById   String?
+  createdAt     DateTime @default(now())
+
+  @@index([pouchId, effectiveFrom])
+}
+
+model ShippingRate {
+  id            String   @id @default(cuid())
+  pouchId       String
+  pouch         Pouch    @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  ratePaise     Int
+  effectiveFrom DateTime
+  createdById   String?
+  createdAt     DateTime @default(now())
+
+  @@index([pouchId, effectiveFrom])
+}
+
+model ProductPouchFill {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  pouchId   String
+  pouch     Pouch   @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  fillGrams Int
+
+  @@unique([productId, pouchId])
+}
+
+// ─────────────────────────────── Terms ───────────────────────────────
+
+enum PaymentTermType {
+  ADVANCE // full payment before production
+  SPLIT // advancePct before production, balance before dispatch
+  CREDIT // pay within creditDays of dispatch, subject to credit limit
+}
+
+model PaymentTerm {
+  id         String          @id @default(cuid())
+  name       String          @unique
+  type       PaymentTermType
+  advancePct Int             @default(100)
+  creditDays Int?
+  isDefault  Boolean         @default(false)
+  active     Boolean         @default(true)
+  customers  Customer[]
+}
+
+// ─────────────────────────────── Orders ───────────────────────────────
+
+enum OrderStatus {
+  PLACED // waiting for artwork
+  ARTWORK_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+  IN_PRODUCTION
+  PACKED
+  DISPATCHED
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderType {
+  WHITE_LABEL
+  BULK
+}
+
+model Order {
+  id               String             @id @default(cuid())
+  number           String             @unique
+  type             OrderType          @default(WHITE_LABEL)
+  customerId       String
+  customer         Customer           @relation(fields: [customerId], references: [id])
+  brandName        String
+  status           OrderStatus        @default(PLACED)
+  // Payment term snapshot
+  termName         String
+  termType         PaymentTermType
+  advancePct       Int
+  creditDays       Int?
+  // Delivery snapshot
+  shipTo           Json
+  notes            String?
+  subtotalPaise    Int
+  gstEstimatePaise Int
+  totalPaise       Int
+  placedById       String?
+  placedAt         DateTime           @default(now())
+  items            OrderItem[]
+  events           OrderStatusEvent[]
+  payments         Payment[]
+  dispatch         Dispatch?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@index([customerId, placedAt])
+  @@index([status])
+}
+
+model OrderItem {
+  id                String    @id @default(cuid())
+  orderId           String
+  order             Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId         String
+  pouchId           String? // null for bulk lines
+  // Rate snapshot: never changes after the order is placed.
+  // Bulk lines: unit "kg", fillGrams 1000, unit price = rate per kg.
+  unit              String    @default("pcs")
+  productName       String
+  pouchCode         String
+  labelCode         String?
+  fillGrams         Int
+  ratePerKgPaise    Int
+  pouchRatePaise    Int
+  labelRatePaise    Int
+  shippingRatePaise Int
+  unitPricePaise    Int
+  quantity          Int
+  lineTotalPaise    Int
+  hsnCode           String?
+  gstBps            Int
+  artworks          Artwork[]
+
+  @@index([orderId])
+}
+
+model OrderStatusEvent {
+  id         String       @id @default(cuid())
+  orderId    String
+  order      Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  byUserId   String?
+  byName     String?
+  note       String?
+  createdAt  DateTime     @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+model Payment {
+  id           String   @id @default(cuid())
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amountPaise  Int
+  method       String // "Bank transfer", "UPI", "Cheque", "Cash"
+  reference    String?
+  receivedAt   DateTime
+  note         String?
+  recordedById String?
+  createdAt    DateTime @default(now())
+
+  @@index([orderId])
+}
+
+model Dispatch {
+  id           String    @id @default(cuid())
+  orderId      String    @unique
+  order        Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  courier      String
+  awb          String?
+  trackingUrl  String?
+  dispatchedAt DateTime
+  deliveredAt  DateTime?
+}
+
+model Counter {
+  key   String @id
+  value Int
+}
+
+// ─────────────────────────────── Artwork ───────────────────────────────
+
+enum ArtworkStatus {
+  PENDING
+  APPROVED
+  CHANGES_REQUESTED
+}
+
+model Artwork {
+  id           String          @id @default(cuid())
+  orderItemId  String
+  orderItem    OrderItem       @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  version      Int
+  fileKey      String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  // Placement of the label inside the label zone (fractions, scale 1 = fit)
+  placeX       Float           @default(0.5)
+  placeY       Float           @default(0.5)
+  scale        Float           @default(1)
+  status       ArtworkStatus   @default(PENDING)
+  uploadedById String?
+  reviews      ArtworkReview[]
+  createdAt    DateTime        @default(now())
+
+  @@unique([orderItemId, version])
+}
+
+model ArtworkReview {
+  id           String        @id @default(cuid())
+  artworkId    String
+  artwork      Artwork       @relation(fields: [artworkId], references: [id], onDelete: Cascade)
+  reviewerId   String?
+  reviewerName String?
+  decision     ArtworkStatus
+  comment      String?
+  createdAt    DateTime      @default(now())
+}
+
+// ──────────────────────────── Integrations ────────────────────────────
+
+enum IntegrationKind {
+  EMAIL
+  WHATSAPP
+  TALLY
+}
+
+enum Channel {
+  EMAIL
+  WHATSAPP
+}
+
+enum Audience {
+  CUSTOMER
+  TEAM
+}
+
+enum DeliveryStatus {
+  SENT
+  FAILED
+  SKIPPED
+}
+
+model Integration {
+  kind       IntegrationKind @id
+  provider   String
+  enabled    Boolean         @default(false)
+  settings   Json            @default("{}") // non-secret settings
+  secretsEnc String? // AES-GCM encrypted JSON of secret settings
+  updatedAt  DateTime        @updatedAt
+}
+
+model NotificationTemplate {
+  id           String   @id @default(cuid())
+  event        String // "order.placed", "artwork.changes_requested", ...
+  channel      Channel
+  audience     Audience
+  subject      String?
+  body         String
+  providerName String? // approved WhatsApp template name
+  enabled      Boolean  @default(true)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([event, channel, audience])
+}
+
+model NotificationLog {
+  id        String         @id @default(cuid())
+  event     String
+  channel   Channel
+  recipient String
+  orderId   String?
+  status    DeliveryStatus
+  error     String?
+  body      String
+  attempts  Int            @default(1)
+  createdAt DateTime       @default(now())
+
+  @@index([createdAt])
+}
+
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
