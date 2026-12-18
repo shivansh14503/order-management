@@ -51,6 +51,10 @@ CREATE DATABASE snobite_portal OWNER snobite;
 | `npm run db:deploy` | Apply migrations (production / preview) |
 | `npm run db:seed` | Seed the first admin from `.env` |
 
+## Deploying on Vercel
+
+Import the repo in Vercel and set `DATABASE_URL`, `SESSION_SECRET` (and the `SEED_*` values) under Project → Settings → Environment Variables. Vercel runs `npm run vercel-build`, which applies pending migrations with `prisma migrate deploy` before `next build`. Seed the first admin once with `npm run db:seed` against that database.
+
 ## Conventions
 
 - Money is stored as integer paise; format with `formatPaise` (Indian grouping).
