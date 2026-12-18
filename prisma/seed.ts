@@ -78,12 +78,15 @@ async function seedMasters() {
   for (const prod of products) {
     const exists = await db.product.findUnique({ where: { name: prod.name } });
     if (exists) continue;
+    // Bulk rates are unknown, so they're only seeded with the test placeholders.
+    const bulk = process.env.SEED_PLACEHOLDER_PRODUCTS === "true" ? { bulkRates: { create: { ratePerKgPaise: prod.ratePerKg * 90, effectiveFrom: FROM } } } : {};
     await db.product.create({
       data: {
         name: prod.name,
         pastel: prod.pastel,
         sortOrder: prod.sort,
         rates: { create: { ratePerKgPaise: prod.ratePerKg * 100, effectiveFrom: FROM } },
+        ...bulk,
         fills: { create: PACKS.map((p) => ({ pouchId: pouchIds[p.code], fillGrams: p.fill })) },
       },
     });

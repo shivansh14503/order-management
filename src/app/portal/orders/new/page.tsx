@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { BulkOrderForm } from "@/components/orders/bulk-order-form";
 import { OrderWizard } from "@/components/orders/order-wizard";
 import { getCurrentUser } from "@/lib/auth";
 import { getCatalog } from "@/lib/catalog";
@@ -20,6 +21,23 @@ export default async function NewOrderPage() {
     getSettings(),
   ]);
 
+  const termName = (customer.paymentTerm ?? defaultTerm)?.name ?? "As agreed with SnoBite";
+
+  if (customer.type === "BULK") {
+    return (
+      <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-10 lg:px-10">
+        <h1 className="text-[36px] text-leaf">New Bulk Order</h1>
+        <BulkOrderForm
+          products={catalog.products.flatMap((p) => (p.bulkRatePerKgPaise != null ? [{ ...p, bulkRatePerKgPaise: p.bulkRatePerKgPaise }] : []))}
+          addresses={customer.addresses}
+          rule={{ minKg: Number(settings.bulkMinKg) || 1, stepKg: Number(settings.bulkStepKg) || 1 }}
+          termName={termName}
+          orderTerms="Orders can't be cancelled once confirmed. We start packing once the advance in your payment term is received. GST is added on the invoice."
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-10 lg:px-10">
       <h1 className="text-[36px] text-leaf">Create Your Order</h1>
@@ -27,7 +45,7 @@ export default async function NewOrderPage() {
         catalog={catalog}
         brands={customer.brands.map((b) => b.name)}
         addresses={customer.addresses}
-        termName={(customer.paymentTerm ?? defaultTerm)?.name ?? "As agreed with SnoBite"}
+        termName={termName}
         orderTerms={settings.orderTerms}
       />
     </div>

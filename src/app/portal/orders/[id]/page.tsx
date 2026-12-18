@@ -32,9 +32,9 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
         {order.brandName} · placed {formatDay(order.placedAt)}
       </p>
       <Flash ok={sp.ok} error={sp.error} />
-      <StageTracker status={order.status} />
+      <StageTracker status={order.status} bulk={order.type === "BULK"} />
 
-      {order.items.map((item) => {
+      {order.items.filter((item) => item.unit === "pcs").map((item) => {
         const latest = item.artworks[0];
         const canUpload = customerCanUpload(order.status, latest?.status ?? null);
         const lastComment = latest?.reviews.at(-1)?.comment;

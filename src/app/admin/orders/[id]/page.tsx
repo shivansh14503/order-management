@@ -50,7 +50,7 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
         · brand {order.brandName} · placed {formatDay(order.placedAt)}
       </p>
       <Flash ok={sp.ok} error={sp.error} />
-      <StageTracker status={order.status} />
+      <StageTracker status={order.status} bulk={order.type === "BULK"} />
 
       {next && next !== "DISPATCHED" ? (
         <LeafCard tone="pineapple" className="flex flex-wrap items-center justify-between gap-4">
@@ -100,7 +100,7 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
         </LeafCard>
       ) : null}
 
-      {order.items.map((item) => {
+      {order.items.filter((item) => item.unit === "pcs").map((item) => {
         const latest = item.artworks[0];
         const caption = `${item.productName} ${item.pouchCode} · ${item.fillGrams} g · ${formatCount(item.quantity)} pcs`;
         return (

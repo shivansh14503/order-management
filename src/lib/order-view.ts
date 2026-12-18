@@ -21,7 +21,7 @@ export async function getOrderView(id: string, customerId?: string) {
   if (!order) return null;
 
   const [pouches, products] = await Promise.all([
-    db.pouch.findMany({ where: { id: { in: order.items.map((i) => i.pouchId) } }, include: { labelSpec: true } }),
+    db.pouch.findMany({ where: { id: { in: order.items.flatMap((i) => (i.pouchId ? [i.pouchId] : [])) } }, include: { labelSpec: true } }),
     db.product.findMany({ where: { id: { in: order.items.map((i) => i.productId) } } }),
   ]);
   const items = order.items.map((item) => {
@@ -34,7 +34,7 @@ export async function getOrderView(id: string, customerId?: string) {
         widthIn: p?.widthIn ?? 4,
         heightIn: p?.heightIn ?? 6,
         zone: { x: p?.zoneX ?? 0.25, y: p?.zoneY ?? 0.3, w: p?.zoneW ?? 0.5, h: p?.zoneH ?? 0.45 },
-        labelCode: item.labelCode,
+        labelCode: item.labelCode ?? "",
         labelWidthIn: p?.labelSpec.widthIn ?? 2,
         labelHeightIn: p?.labelSpec.heightIn ?? 4,
       },
@@ -59,8 +59,9 @@ export async function getOrderView(id: string, customerId?: string) {
 export type OrderView = NonNullable<Awaited<ReturnType<typeof getOrderView>>>;
 
 /** Short "Banana 4x6 × 5,000 + 1 more" description. */
-export function itemsSummary(items: { productName: string; pouchCode: string; quantity: number }[]) {
+export function itemsSummary(items: { productName: string; pouchCode: string; quantity: number; unit?: string }[]) {
   if (!items.length) return "";
-  const first = `${items[0].productName} ${items[0].pouchCode} × ${new Intl.NumberFormat("en-IN").format(items[0].quantity)}`;
+  const n = new Intl.NumberFormat("en-IN").format(items[0].quantity);
+  const first = items[0].unit === "kg" ? `${items[0].productName} bulk × ${n} kg` : `${items[0].productName} ${items[0].pouchCode} × ${n}`;
   return items.length > 1 ? `${first} + ${items.length - 1} more` : first;
 }

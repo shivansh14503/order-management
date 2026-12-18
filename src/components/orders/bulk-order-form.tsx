@@ -1,0 +1,207 @@
+"use client";
+
+import { Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { useState, useTransition } from "react";
+import { placeBulkOrder } from "@/app/portal/orders/actions";
+import { Snowflake } from "@/components/brand/snowflake";
+import { cn } from "@/lib/cn";
+import { formatCount, formatPaise } from "@/lib/format";
+import { pastelBg } from "@/lib/pastel";
+import { checkBulkKg, gstEstimate, lineTotal, orderTotals } from "@/lib/pricing";
+
+type Product = { id: string; name: string; pastel: string; gstBps: number; bulkRatePerKgPaise: number };
+type Address = { id: string; label: string; line1: string; city: string; state: string; pincode: string; isDefault: boolean };
+
+/** Per-kg ordering for bulk customers: no pouch, no label, no artwork step. */
+export function BulkOrderForm({
+  products,
+  addresses,
+  rule,
+  termName,
+  orderTerms,
+}: {
+  products: Product[];
+  addresses: Address[];
+  rule: { minKg: number; stepKg: number };
+  termName: string;
+  orderTerms: string;
+}) {
+  const [lines, setLines] = useState<{ productId: string; kg: number }[]>([]);
+  const [addressId, setAddressId] = useState(addresses.find((a) => a.isDefault)?.id ?? addresses[0]?.id ?? "");
+  const [notes, setNotes] = useState("");
+  const [accept, setAccept] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const product = (id: string) => products.find((p) => p.id === id)!;
+  const priced = lines.map((l) => {
+    const p = product(l.productId);
+    return { ...l, p, err: checkBulkKg(l.kg, rule), total: lineTotal(p.bulkRatePerKgPaise, Number.isInteger(l.kg) && l.kg > 0 ? l.kg : 0) };
+  });
+  const totals = orderTotals(priced.map((x) => ({ lineTotalPaise: x.total, gstBps: x.p.gstBps })));
+  const valid = priced.length > 0 && priced.every((x) => !x.err) && addressId && accept;
+
+  function add(id: string) {
+    if (lines.some((l) => l.productId === id)) return;
+    setLines((ls) => [...ls, { productId: id, kg: rule.minKg }]);
+  }
+
+  return (
+    <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
+      <div className="flex flex-col gap-6">
+        <section className="leaf bg-mint-soft p-6">
+          <h2 className="text-[27px] text-leaf">1. Pick your fruits</h2>
+          <p className="text-sm text-ink/70">
+            Sold loose by the kilo. Minimum {rule.minKg} kg per fruit{rule.stepKg > 1 ? `, in steps of ${rule.stepKg} kg` : ""}.
+          </p>
+          {products.length === 0 ? (
+            <p className="mt-4">No fruits are open for bulk ordering right now. Please contact SnoBite.</p>
+          ) : (
+            <ul className="mt-5 grid grid-cols-2 gap-4 md:grid-cols-3">
+              {products.map((p) => {
+                const added = lines.some((l) => l.productId === p.id);
+                return (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => add(p.id)}
+                      aria-pressed={added}
+                      className={cn("leaf flex w-full flex-col items-center gap-2 p-5", pastelBg(p.pastel), added && "ring-2 ring-leaf")}
+                    >
+                      <Snowflake className="size-10 text-leaf-deep/70" />
+                      <span className="font-display text-xl text-ocean">{p.name}</span>
+                      <span className="text-sm">{formatPaise(p.bulkRatePerKgPaise)} / kg</span>
+                      <span className="flex items-center gap-1 text-xs text-ocean">
+                        {added ? "Added" : (
+                          <>
+                            <Plus className="size-3" /> Add
+                          </>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        {priced.length ? (
+          <section className="leaf border border-mint bg-white p-6">
+            <h2 className="text-[27px] text-leaf">2. How much?</h2>
+            <ul className="mt-4 flex flex-col gap-3">
+              {priced.map((l, i) => (
+                <li key={l.productId} className="flex flex-wrap items-center gap-3">
+                  <span className="w-32 font-bold">{l.p.name}</span>
+                  <label className="flex items-center gap-2">
+                    <input
+                      aria-label={`${l.p.name} kilograms`}
+                      inputMode="numeric"
+                      value={l.kg ? String(l.kg) : ""}
+                      onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, kg: Number(e.target.value.replace(/\D/g, "")) || 0 } : x)))}
+                      className="min-h-[42px] w-28 rounded-pill border-2 border-ink px-4 text-center text-lg outline-none focus:shadow-focus"
+                    />
+                    kg
+                  </label>
+                  <span className={cn("text-sm", l.err ? "text-danger" : "text-ink/70")}>{l.err ?? formatPaise(l.total)}</span>
+                  <button type="button" aria-label={`Remove ${l.p.name}`} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} className="ml-auto grid size-8 place-items-center rounded-full text-ocean hover:bg-mint">
+                    <Trash2 className="size-4" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <section className="leaf flex flex-col gap-4 bg-mint-soft p-6">
+          <h2 className="text-[27px] text-leaf">3. Delivery and confirm</h2>
+          {addresses.length === 0 ? (
+            <p className="text-sm">
+              You have no saved address.{" "}
+              <Link href="/portal/profile" className="text-ocean underline">
+                Add one in your profile
+              </Link>
+              .
+            </p>
+          ) : (
+            addresses.map((a) => (
+              <label key={a.id} className={cn("flex cursor-pointer items-start gap-3 rounded-[18px] border bg-white p-4", addressId === a.id ? "border-leaf ring-1 ring-leaf" : "border-ink/10")}>
+                <input type="radio" name="address" checked={addressId === a.id} onChange={() => setAddressId(a.id)} className="mt-1 accent-leaf" />
+                <span className="text-sm">
+                  <b>{a.label}</b>
+                  <span className="block">
+                    {a.line1}, {a.city}, {a.state} {a.pincode}
+                  </span>
+                </span>
+              </label>
+            ))
+          )}
+          <label className="flex flex-col gap-1">
+            <span className="text-xs uppercase tracking-[1px] text-ink/70">Notes for the team (optional)</span>
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="rounded-[20px] border-[1.5px] border-ink bg-white px-5 py-3 outline-none focus:shadow-focus" />
+          </label>
+          <label className="flex items-start gap-3 text-sm">
+            <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} className="mt-1 size-4 accent-leaf" />
+            <span>{orderTerms}</span>
+          </label>
+          {error ? (
+            <p role="alert" className="rounded-field bg-strawberry/70 px-5 py-3 text-sm">
+              {error}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            disabled={!valid || pending}
+            onClick={() =>
+              start(async () => {
+                setError(null);
+                const res = await placeBulkOrder({ lines: lines.map(({ productId, kg }) => ({ productId, kg })), addressId, notes, acceptTerms: accept });
+                if (res?.error) setError(res.error);
+              })
+            }
+            className="w-fit rounded-pill border-2 border-leaf bg-leaf px-8 py-3 text-white hover:border-ocean hover:bg-ocean disabled:opacity-50"
+          >
+            {pending ? "Placing order…" : `Confirm bulk order · ${formatPaise(totals.totalPaise)}`}
+          </button>
+        </section>
+      </div>
+
+      <aside className="h-fit rounded-[30px] border border-ink/10 bg-white p-6 shadow-[0_10px_40px_rgb(0_0_0/0.05)] lg:sticky lg:top-6">
+        <h2 className="text-[24px] text-leaf">Your bulk order</h2>
+        {priced.length ? (
+          <>
+            <ul className="mt-3 flex flex-col gap-2 text-sm">
+              {priced.map((l) => (
+                <li key={l.productId} className="flex justify-between gap-2">
+                  <span>
+                    {l.p.name} × {formatCount(l.kg)} kg
+                    <span className="block text-xs text-ink/60">{formatPaise(l.p.bulkRatePerKgPaise)} / kg</span>
+                  </span>
+                  <span>{formatPaise(l.total)}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 border-t border-ink/10 pt-3 text-sm">
+              <div className="flex justify-between">
+                <span>Subtotal</span>
+                <span>{formatPaise(totals.subtotalPaise)}</span>
+              </div>
+              <div className="flex justify-between text-ink/70">
+                <span>GST (estimate, on invoice)</span>
+                <span>{formatPaise(priced.reduce((s, l) => s + gstEstimate(l.total, l.p.gstBps), 0))}</span>
+              </div>
+              <div className="mt-1 flex justify-between text-base font-bold">
+                <span>Estimated total</span>
+                <span className="text-leaf-deep">{formatPaise(totals.totalPaise)}</span>
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="mt-2 text-sm text-ink/60">Add a fruit to see the price.</p>
+        )}
+        <p className="mt-4 text-center text-xs italic text-ink/60">Payment: {termName}</p>
+      </aside>
+    </div>
+  );
+}

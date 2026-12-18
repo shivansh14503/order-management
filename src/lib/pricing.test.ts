@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkQuantity, gstEstimate, lineTotal, orderTotals, pricePerPiece, rupeesToPaise } from "./pricing";
+import { checkBulkKg, checkQuantity, gstEstimate, lineTotal, orderTotals, pricePerPiece, rupeesToPaise } from "./pricing";
 
 // The Banana example from the build plan: Rs. 1,200 / kg.
 const banana = 120_000;
@@ -82,5 +82,21 @@ describe("rupeesToPaise", () => {
     expect(rupeesToPaise("-1")).toBeNull();
     expect(rupeesToPaise("1.234")).toBeNull();
     expect(rupeesToPaise("abc")).toBeNull();
+  });
+});
+
+describe("checkBulkKg", () => {
+  const rule = { minKg: 10, stepKg: 5 };
+  it("accepts allowed weights", () => {
+    expect(checkBulkKg(10, rule)).toBeNull();
+    expect(checkBulkKg(50, rule)).toBeNull();
+  });
+  it("explains what's wrong", () => {
+    expect(checkBulkKg(5, rule)).toMatch(/Minimum 10 kg/);
+    expect(checkBulkKg(12, rule)).toMatch(/multiples of 5/);
+    expect(checkBulkKg(2.5, rule)).toMatch(/whole/);
+  });
+  it("prices 50 kg of Banana at a bulk rate", () => {
+    expect(lineTotal(110_000, 50)).toBe(5_500_000); // Rs. 1,100/kg × 50 kg = Rs. 55,000
   });
 });

@@ -12,6 +12,9 @@ export type CompanySettings = {
   teamAlertEmails: string; // comma separated
   teamAlertWhatsapp: string; // comma separated
   orderTerms: string;
+  bulkMinKg: string;
+  bulkStepKg: string;
+  bulkPrefix: string;
 };
 
 export const DEFAULT_SETTINGS: CompanySettings = {
@@ -26,6 +29,9 @@ export const DEFAULT_SETTINGS: CompanySettings = {
   teamAlertWhatsapp: "",
   orderTerms:
     "Orders can't be cancelled once confirmed. Production starts after artwork approval and the advance in your payment term. GST is added on the invoice.",
+  bulkMinKg: "10",
+  bulkStepKg: "1",
+  bulkPrefix: "SB-BK-",
 };
 
 export async function getSettings(): Promise<CompanySettings> {

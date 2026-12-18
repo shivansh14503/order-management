@@ -43,6 +43,15 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/s
           <Label text="Order number prefix">
             <Input name="orderPrefix" defaultValue={s.orderPrefix} />
           </Label>
+          <Label text="Bulk order prefix">
+            <Input name="bulkPrefix" defaultValue={s.bulkPrefix} />
+          </Label>
+          <Label text="Bulk minimum (kg)">
+            <Input name="bulkMinKg" defaultValue={s.bulkMinKg} />
+          </Label>
+          <Label text="Bulk step (kg)">
+            <Input name="bulkStepKg" defaultValue={s.bulkStepKg} />
+          </Label>
           <Label text="Phone">
             <Input name="phone" defaultValue={s.phone} />
           </Label>

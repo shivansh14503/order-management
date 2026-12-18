@@ -29,7 +29,10 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
   const [user, sp] = await Promise.all([getCurrentUser(), searchParams]);
   const customerId = user!.customer!.id;
   const company = user!.customer!.companyName;
-  const filter = FILTERS.find((f) => f.key === sp.f) ?? FILTERS[0];
+  // Bulk customers never upload artwork, so drop the artwork filter and tile for them.
+  const bulk = user!.customer!.type === "BULK";
+  const filters = bulk ? FILTERS.filter((f) => f.key !== "artwork") : FILTERS;
+  const filter = filters.find((f) => f.key === sp.f) ?? filters[0];
 
   const orders = await db.order.findMany({
     where: { customerId },
@@ -42,7 +45,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
 
   const open = orders.filter((o) => !["DELIVERED", "CANCELLED"].includes(o.status));
   const needsArtwork = open.filter(
-    (o) => isArtworkStage(o.status as Status) && o.items.some((i) => !i.artworks[0] || i.artworks[0].status === "CHANGES_REQUESTED"),
+    (o) => isArtworkStage(o.status as Status) && o.items.some((i) => i.unit === "pcs" && (!i.artworks[0] || i.artworks[0].status === "CHANGES_REQUESTED")),
   );
   const inProduction = open.filter((o) => o.status === "IN_PRODUCTION" || o.status === "PACKED");
   const advanceDue = open.reduce((s, o) => {
@@ -58,7 +61,9 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
 
   const tiles = [
     { eyebrow: "Active", label: "Open orders", value: String(open.length) },
-    { eyebrow: "Artwork", label: "Artwork needs you", value: String(needsArtwork.length) },
+    bulk
+      ? { eyebrow: "Delivered", label: "Orders delivered", value: String(orders.filter((o) => o.status === "DELIVERED").length) }
+      : { eyebrow: "Artwork", label: "Artwork needs you", value: String(needsArtwork.length) },
     { eyebrow: "Processing", label: "In production", value: String(inProduction.length) },
     { eyebrow: "Financial", label: "Advance due", value: formatPaise(advanceDue, { symbol: "Rs. " }) },
   ];
@@ -105,7 +110,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-[27px] text-leaf">Your Orders</h2>
             <nav className="flex flex-wrap gap-2" aria-label="Filter orders">
-              {FILTERS.map((f) => (
+              {filters.map((f) => (
                 <Link
                   key={f.key}
                   href={f.key === "all" ? "/portal" : `/portal?f=${f.key}`}

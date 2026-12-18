@@ -10,7 +10,7 @@ export type CurrentUser = {
   name: string;
   email: string;
   role: Role;
-  customer: { id: string; companyName: string } | null;
+  customer: { id: string; companyName: string; type: "WHITE_LABEL" | "BULK" } | null;
 };
 
 /**
@@ -30,7 +30,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
       email: true,
       role: true,
       active: true,
-      customer: { select: { id: true, companyName: true, active: true } },
+      customer: { select: { id: true, companyName: true, active: true, type: true } },
     },
   });
   if (!user || !user.active) return null;
@@ -41,7 +41,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     name: user.name,
     email: user.email,
     role: user.role,
-    customer: user.customer ? { id: user.customer.id, companyName: user.customer.companyName } : null,
+    customer: user.customer ? { id: user.customer.id, companyName: user.customer.companyName, type: user.customer.type } : null,
   };
 });
 

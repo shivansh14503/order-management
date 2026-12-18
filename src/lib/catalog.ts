@@ -38,6 +38,8 @@ export type CatalogProduct = {
   hsnCode: string | null;
   gstBps: number;
   ratePerKgPaise: number | null;
+  /** Rate per kg for bulk orders, if one is set. */
+  bulkRatePerKgPaise: number | null;
   standardRatePerKgPaise: number | null;
   special: boolean;
   /** Pouches this product can be ordered in, with the price per piece. */
@@ -59,7 +61,7 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
     db.product.findMany({
       where: activeOnly,
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      include: { rates: true, fills: true },
+      include: { rates: true, fills: true, bulkRates: true },
     }),
     db.pouch.findMany({
       where: activeOnly,
@@ -122,6 +124,7 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
       hsnCode: prod.hsnCode,
       gstBps: prod.gstBps,
       ratePerKgPaise,
+      bulkRatePerKgPaise: rateAt(prod.bulkRates, at)?.ratePerKgPaise ?? null,
       standardRatePerKgPaise: standard,
       special: special != null,
       options,

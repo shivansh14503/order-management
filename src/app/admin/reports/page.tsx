@@ -39,12 +39,12 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
   const byProductPouch = new Map<string, { pcs: number; paise: number; kg: number }>();
   for (const i of items) {
     const c = byCustomer.get(i.order.customerId) ?? { name: i.order.customer.companyName, pcs: 0, paise: 0 };
-    c.pcs += i.quantity;
+    if (i.unit === "pcs") c.pcs += i.quantity;
     c.paise += i.lineTotalPaise;
     byCustomer.set(i.order.customerId, c);
     const k = `${i.productName} · ${i.pouchCode}`;
     const p = byProductPouch.get(k) ?? { pcs: 0, paise: 0, kg: 0 };
-    p.pcs += i.quantity;
+    if (i.unit === "pcs") p.pcs += i.quantity;
     p.paise += i.lineTotalPaise;
     p.kg += (i.quantity * i.fillGrams) / 1000;
     byProductPouch.set(k, p);
@@ -55,8 +55,9 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
   const labels = new Map<string, number>();
   for (const i of pending) {
     fruitKg.set(i.productName, (fruitKg.get(i.productName) ?? 0) + (i.quantity * i.fillGrams) / 1000);
+    if (i.unit !== "pcs") continue; // bulk lines need fruit only
     pouches.set(i.pouchCode, (pouches.get(i.pouchCode) ?? 0) + i.quantity);
-    labels.set(i.labelCode, (labels.get(i.labelCode) ?? 0) + i.quantity);
+    if (i.labelCode) labels.set(i.labelCode, (labels.get(i.labelCode) ?? 0) + i.quantity);
   }
 
   const owing = unpaid
@@ -101,7 +102,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
                         {c.name}
                       </Link>
                     </Td>
-                    <Td className="text-right">{formatCount(c.pcs)}</Td>
+                    <Td className="text-right">{c.pcs ? formatCount(c.pcs) : "–"}</Td>
                     <Td className="text-right">{formatPaise(c.paise)}</Td>
                   </tr>
                 ))}
@@ -125,7 +126,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
                 .map(([k, p]) => (
                   <tr key={k}>
                     <Td>{k}</Td>
-                    <Td className="text-right">{formatCount(p.pcs)}</Td>
+                    <Td className="text-right">{p.pcs ? formatCount(p.pcs) : "–"}</Td>
                     <Td className="text-right">{p.kg.toFixed(1)} kg</Td>
                     <Td className="text-right">{formatPaise(p.paise)}</Td>
                   </tr>

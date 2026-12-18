@@ -29,6 +29,9 @@ export async function addRate(fd: FormData) {
     case "product":
       await db.productRate.create({ data: { ...base, productId: id, ratePerKgPaise: amount } });
       break;
+    case "bulk":
+      await db.productBulkRate.create({ data: { ...base, productId: id, ratePerKgPaise: amount } });
+      break;
     case "pouch":
       await db.pouchRate.create({ data: { ...base, pouchId: id, ratePaise: amount } });
       break;

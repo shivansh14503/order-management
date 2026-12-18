@@ -7,14 +7,15 @@ import { statusFromArtwork, type ArtworkState, type Status } from "@/lib/workflo
 type Tx = Prisma.TransactionClient;
 type Actor = { id: string; name: string } | null;
 
-export async function nextOrderNumber(tx: Tx): Promise<string> {
-  const { orderPrefix } = await getSettings();
+export async function nextOrderNumber(tx: Tx, type: "WHITE_LABEL" | "BULK" = "WHITE_LABEL"): Promise<string> {
+  const { orderPrefix, bulkPrefix } = await getSettings();
+  const key = type === "BULK" ? "order-bulk" : "order";
   const c = await tx.counter.upsert({
-    where: { key: "order" },
+    where: { key },
     update: { value: { increment: 1 } },
-    create: { key: "order", value: 1 },
+    create: { key, value: 1 },
   });
-  return `${orderPrefix}${String(c.value).padStart(4, "0")}`;
+  return `${type === "BULK" ? bulkPrefix : orderPrefix}${String(c.value).padStart(4, "0")}`;
 }
 
 export async function logStatus(tx: Tx, orderId: string, from: Status | null, to: Status, by: Actor, note?: string | null) {

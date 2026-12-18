@@ -47,7 +47,7 @@ export default async function MastersPage({ searchParams }: PageProps<"/admin/ma
 async function ProductsTab() {
   const products = await db.product.findMany({
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    include: { rates: true, _count: { select: { fills: true } } },
+    include: { rates: true, bulkRates: true, _count: { select: { fills: true } } },
   });
   return (
     <>
@@ -57,7 +57,8 @@ async function ProductsTab() {
           <thead>
             <tr>
               <Th>Product</Th>
-              <Th>Rate per kg</Th>
+              <Th>White label rate per kg</Th>
+              <Th>Bulk rate per kg</Th>
               <Th>Details</Th>
             </tr>
           </thead>
@@ -74,7 +75,7 @@ async function ProductsTab() {
                     {p.active ? "" : " · hidden"}
                   </span>
                 </Td>
-                <Td className="w-80">
+                <Td className="w-64">
                   <RateEditor
                     kind="product"
                     id={p.id}
@@ -82,6 +83,16 @@ async function ProductsTab() {
                     unit=" / kg"
                     label={`${p.name} per kg`}
                     rows={p.rates.map((r) => ({ id: r.id, amount: r.ratePerKgPaise, effectiveFrom: r.effectiveFrom }))}
+                  />
+                </Td>
+                <Td className="w-64">
+                  <RateEditor
+                    kind="bulk"
+                    id={p.id}
+                    tab="products"
+                    unit=" / kg"
+                    label={`${p.name} bulk per kg`}
+                    rows={p.bulkRates.map((r) => ({ id: r.id, amount: r.ratePerKgPaise, effectiveFrom: r.effectiveFrom }))}
                   />
                 </Td>
                 <Td>

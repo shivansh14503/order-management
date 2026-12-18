@@ -10,6 +10,8 @@ export async function saveCompany(fd: FormData) {
   const next = { ...DEFAULT_SETTINGS };
   for (const k of Object.keys(DEFAULT_SETTINGS) as (keyof CompanySettings)[]) next[k] = str(fd, k);
   if (!next.companyName || !next.state) back("/admin/settings", { error: "Company name and state are required" });
+  if (!/^\d+$/.test(next.bulkMinKg) || !/^[1-9]\d*$/.test(next.bulkStepKg)) back("/admin/settings", { error: "Bulk minimum and step must be whole kilograms" });
+  if (!/^[A-Z0-9-]{1,12}$/i.test(next.bulkPrefix)) back("/admin/settings", { error: "Bulk order prefix: letters, numbers and dashes, up to 12" });
   if (!/^[A-Z0-9-]{1,12}$/i.test(next.orderPrefix)) back("/admin/settings", { error: "Order prefix: letters, numbers and dashes, up to 12" });
   await saveSettings(next);
   revalidatePath("/admin/settings");

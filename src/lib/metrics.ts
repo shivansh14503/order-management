@@ -28,7 +28,7 @@ export async function dashboardData() {
     db.order.findMany({
       orderBy: { placedAt: "desc" },
       take: 6,
-      include: { customer: { select: { companyName: true } }, items: { select: { productName: true, pouchCode: true, quantity: true } } },
+      include: { customer: { select: { companyName: true } }, items: { select: { productName: true, pouchCode: true, quantity: true, unit: true } } },
     }),
     db.notificationLog.count({ where: { status: "FAILED", createdAt: { gte: new Date(now.getTime() - 7 * 864e5) } } }),
     db.order.groupBy({

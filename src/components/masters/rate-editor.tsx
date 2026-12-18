@@ -19,7 +19,7 @@ export function RateEditor({
   unit = "",
   label,
 }: {
-  kind: "product" | "pouch" | "label" | "shipping";
+  kind: "product" | "bulk" | "pouch" | "label" | "shipping";
   id: string;
   tab: string;
   rows: RateRow[];

@@ -98,6 +98,7 @@ model Address {
 
 model Product {
   id           String                @id @default(cuid())
+  bulkRates    ProductBulkRate[]
   name         String                @unique
   hsnCode      String?
   gstBps       Int                   @default(500)
@@ -112,6 +113,19 @@ model Product {
 }
 
 model ProductRate {
+  id             String   @id @default(cuid())
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  ratePerKgPaise Int
+  effectiveFrom  DateTime
+  createdById    String?
+  createdAt      DateTime @default(now())
+
+  @@index([productId, effectiveFrom])
+}
+
+// Per-kg rate for bulk (loose, no white label) orders.
+model ProductBulkRate {
   id             String   @id @default(cuid())
   productId      String
   product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -249,9 +263,15 @@ enum OrderStatus {
   CANCELLED
 }
 
+enum OrderType {
+  WHITE_LABEL
+  BULK
+}
+
 model Order {
   id               String             @id @default(cuid())
   number           String             @unique
+  type             OrderType          @default(WHITE_LABEL)
   customerId       String
   customer         Customer           @relation(fields: [customerId], references: [id])
   brandName        String
@@ -285,11 +305,13 @@ model OrderItem {
   orderId           String
   order             Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   productId         String
-  pouchId           String
+  pouchId           String? // null for bulk lines
   // Rate snapshot: never changes after the order is placed.
+  // Bulk lines: unit "kg", fillGrams 1000, unit price = rate per kg.
+  unit              String    @default("pcs")
   productName       String
   pouchCode         String
-  labelCode         String
+  labelCode         String?
   fillGrams         Int
   ratePerKgPaise    Int
   pouchRatePaise    Int

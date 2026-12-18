@@ -7,16 +7,19 @@ import { formatCount, formatPaise } from "@/lib/format";
 import { STATUS_LABEL, type Status } from "@/lib/workflow";
 
 const TRACK: Status[] = ["PLACED", "ARTWORK_REVIEW", "APPROVED", "IN_PRODUCTION", "PACKED", "DISPATCHED", "DELIVERED"];
+/** Bulk orders have no artwork, so they start at Approved (shown as "Confirmed"). */
+const BULK_TRACK: Status[] = TRACK.slice(2);
 
 /** Stage tracker. Changes requested sits at the artwork review step. */
-export function StageTracker({ status }: { status: Status }) {
+export function StageTracker({ status, bulk = false }: { status: Status; bulk?: boolean }) {
   if (status === "CANCELLED") {
     return <p className="rounded-pill bg-ink/10 px-5 py-2 text-center">This order was cancelled.</p>;
   }
-  const at = TRACK.indexOf(status === "CHANGES_REQUESTED" ? "ARTWORK_REVIEW" : status);
+  const track = bulk ? BULK_TRACK : TRACK;
+  const at = track.indexOf(status === "CHANGES_REQUESTED" ? "ARTWORK_REVIEW" : status);
   return (
     <ol className="flex flex-wrap gap-2" aria-label="Order progress">
-      {TRACK.map((s, i) => (
+      {track.map((s, i) => (
         <li
           key={s}
           aria-current={i === at ? "step" : undefined}
@@ -26,7 +29,7 @@ export function StageTracker({ status }: { status: Status }) {
           )}
         >
           {i < at ? <Check className="size-3" aria-hidden /> : null}
-          {i === at && status === "CHANGES_REQUESTED" ? "Changes requested" : STATUS_LABEL[s]}
+          {i === at && status === "CHANGES_REQUESTED" ? "Changes requested" : bulk && s === "APPROVED" ? "Confirmed" : STATUS_LABEL[s]}
         </li>
       ))}
     </ol>
@@ -35,9 +38,10 @@ export function StageTracker({ status }: { status: Status }) {
 
 type Item = {
   id: string;
+  unit: string;
   productName: string;
   pouchCode: string;
-  labelCode: string;
+  labelCode: string | null;
   fillGrams: number;
   ratePerKgPaise: number;
   pouchRatePaise: number;
@@ -51,6 +55,7 @@ type Item = {
 
 /** The rate snapshot of every line, exactly as priced when the order was placed. */
 export function ItemsTable({ items, subtotal, gst, total }: { items: Item[]; subtotal: number; gst: number; total: number }) {
+  if (items.length && items.every((i) => i.unit === "kg")) return <BulkItemsTable items={items} subtotal={subtotal} gst={gst} total={total} />;
   return (
     <Table>
       <thead>
@@ -66,7 +71,21 @@ export function ItemsTable({ items, subtotal, gst, total }: { items: Item[]; sub
         </tr>
       </thead>
       <tbody>
-        {items.map((i) => (
+        {items.map((i) =>
+          i.unit === "kg" ? (
+            <tr key={i.id}>
+              <Td>
+                <b>{i.productName}</b> · bulk
+                <span className="block text-xs text-ink/60">GST {i.gstBps / 100}%</span>
+              </Td>
+              <Td colSpan={4} className="text-ink/70">
+                Bulk rate {formatPaise(i.ratePerKgPaise)} per kg
+              </Td>
+              <Td className="font-bold">{formatPaise(i.unitPricePaise)}/kg</Td>
+              <Td>{formatCount(i.quantity)} kg</Td>
+              <Td className="text-right">{formatPaise(i.lineTotalPaise)}</Td>
+            </tr>
+          ) : (
           <tr key={i.id}>
             <Td>
               <b>{i.productName}</b> · {i.pouchCode}
@@ -88,28 +107,64 @@ export function ItemsTable({ items, subtotal, gst, total }: { items: Item[]; sub
             <Td>{formatCount(i.quantity)}</Td>
             <Td className="text-right">{formatPaise(i.lineTotalPaise)}</Td>
           </tr>
+          ),
+        )}
+      </tbody>
+      <TotalsFoot span={7} subtotal={subtotal} gst={gst} total={total} />
+    </Table>
+  );
+}
+
+function TotalsFoot({ span, subtotal, gst, total }: { span: number; subtotal: number; gst: number; total: number }) {
+  return (
+    <tfoot>
+      <tr>
+        <Td colSpan={span} className="text-right">
+          Subtotal
+        </Td>
+        <Td className="text-right">{formatPaise(subtotal)}</Td>
+      </tr>
+      <tr>
+        <Td colSpan={span} className="text-right text-ink/70">
+          GST (estimate, on invoice)
+        </Td>
+        <Td className="text-right text-ink/70">{formatPaise(gst)}</Td>
+      </tr>
+      <tr>
+        <Td colSpan={span} className="text-right font-bold">
+          Estimated total
+        </Td>
+        <Td className="text-right font-bold text-leaf-deep">{formatPaise(total)}</Td>
+      </tr>
+    </tfoot>
+  );
+}
+
+/** Bulk orders: loose fruit by the kilo, so no pouch, label or shipping columns. */
+function BulkItemsTable({ items, subtotal, gst, total }: { items: Item[]; subtotal: number; gst: number; total: number }) {
+  return (
+    <Table>
+      <thead>
+        <tr>
+          <Th>Fruit</Th>
+          <Th>GST</Th>
+          <Th>Rate</Th>
+          <Th>Qty</Th>
+          <Th className="text-right">Total</Th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((i) => (
+          <tr key={i.id}>
+            <Td className="font-bold">{i.productName}</Td>
+            <Td>{i.gstBps / 100}%</Td>
+            <Td>{formatPaise(i.unitPricePaise)} / kg</Td>
+            <Td>{formatCount(i.quantity)} kg</Td>
+            <Td className="text-right">{formatPaise(i.lineTotalPaise)}</Td>
+          </tr>
         ))}
       </tbody>
-      <tfoot>
-        <tr>
-          <Td colSpan={7} className="text-right">
-            Subtotal
-          </Td>
-          <Td className="text-right">{formatPaise(subtotal)}</Td>
-        </tr>
-        <tr>
-          <Td colSpan={7} className="text-right text-ink/70">
-            GST (estimate, on invoice)
-          </Td>
-          <Td className="text-right text-ink/70">{formatPaise(gst)}</Td>
-        </tr>
-        <tr>
-          <Td colSpan={7} className="text-right font-bold">
-            Estimated total
-          </Td>
-          <Td className="text-right font-bold text-leaf-deep">{formatPaise(total)}</Td>
-        </tr>
-      </tfoot>
+      <TotalsFoot span={4} subtotal={subtotal} gst={gst} total={total} />
     </Table>
   );
 }

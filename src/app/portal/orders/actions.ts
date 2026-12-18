@@ -8,7 +8,8 @@ import { getCatalog } from "@/lib/catalog";
 import { db } from "@/lib/db";
 import { notifyOrder } from "@/lib/notify";
 import { logStatus, nextOrderNumber, syncArtworkStatus } from "@/lib/orders";
-import { checkQuantity, lineTotal, orderTotals } from "@/lib/pricing";
+import { checkBulkKg, checkQuantity, lineTotal, orderTotals } from "@/lib/pricing";
+import { getSettings } from "@/lib/settings";
 import { moveFile } from "@/lib/storage";
 import { customerCanUpload, type ArtworkState, type Status } from "@/lib/workflow";
 
@@ -42,6 +43,9 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   const parsed = OrderInput.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Something is missing in the order" };
   const data = parsed.data;
+  if (user.customer && (await db.customer.findUnique({ where: { id: customerId }, select: { type: true } }))?.type === "BULK") {
+    return { error: "Your account orders in bulk. Please use the bulk order form." };
+  }
 
   // Never trust prices from the browser: price everything again here.
   const [catalog, customer, address] = await Promise.all([
@@ -193,4 +197,91 @@ export async function uploadArtworkVersion(input: unknown): Promise<PlaceOrderRe
   });
   await notifyOrder("artwork.uploaded", item.orderId);
   revalidatePath(`/portal/orders/${item.orderId}`);
+}
+
+const BulkInput = z.object({
+  lines: z.array(z.object({ productId: z.string(), kg: z.number().int().positive() })).min(1, "Add at least one fruit").max(20),
+  addressId: z.string().min(1, "Choose a delivery address"),
+  notes: z.string().trim().max(1000).optional(),
+  acceptTerms: z.literal(true, { message: "Please accept the order terms" }),
+});
+
+/** Bulk (per kg, no label) order. No artwork step, so it starts approved. */
+export async function placeBulkOrder(input: unknown): Promise<PlaceOrderResult> {
+  const user = await requireRole("CUSTOMER");
+  const customerId = user.customer!.id;
+  const parsed = BulkInput.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Something is missing in the order" };
+  const data = parsed.data;
+
+  const [catalog, customer, address, settings] = await Promise.all([
+    getCatalog({ customerId }),
+    db.customer.findUniqueOrThrow({ where: { id: customerId }, include: { paymentTerm: true } }),
+    db.address.findFirst({ where: { id: data.addressId, customerId } }),
+    getSettings(),
+  ]);
+  if (customer.type !== "BULK") return { error: "Bulk ordering isn't open on your account" };
+  if (!address) return { error: "Choose one of your delivery addresses" };
+  const term = customer.paymentTerm ?? (await db.paymentTerm.findFirst({ where: { isDefault: true, active: true } }));
+  if (!term) return { error: "Your account has no payment term yet. Please contact SnoBite." };
+  const rule = { minKg: Number(settings.bulkMinKg) || 1, stepKg: Number(settings.bulkStepKg) || 1 };
+
+  const lines: { product: (typeof catalog.products)[number]; kg: number; rate: number; lineTotalPaise: number }[] = [];
+  for (const l of data.lines) {
+    const product = catalog.products.find((p) => p.id === l.productId);
+    if (!product || product.bulkRatePerKgPaise == null) return { error: "One of the fruits is no longer available in bulk" };
+    const err = checkBulkKg(l.kg, rule);
+    if (err) return { error: `${product.name}: ${err}` };
+    lines.push({ product, kg: l.kg, rate: product.bulkRatePerKgPaise, lineTotalPaise: lineTotal(product.bulkRatePerKgPaise, l.kg) });
+  }
+  const totals = orderTotals(lines.map((x) => ({ lineTotalPaise: x.lineTotalPaise, gstBps: x.product.gstBps })));
+  const actor = { id: user.id, name: user.name };
+
+  const order = await db.$transaction(async (tx) => {
+    const number = await nextOrderNumber(tx, "BULK");
+    const created = await tx.order.create({
+      data: {
+        number,
+        type: "BULK",
+        customerId,
+        brandName: "Bulk (no label)",
+        status: "APPROVED",
+        termName: term.name,
+        termType: term.type,
+        advancePct: term.advancePct,
+        creditDays: term.creditDays,
+        shipTo: { label: address.label, line1: address.line1, line2: address.line2, city: address.city, state: address.state, pincode: address.pincode, phone: address.phone },
+        notes: data.notes || null,
+        ...totals,
+        placedById: user.id,
+        items: {
+          create: lines.map((x) => ({
+            productId: x.product.id,
+            pouchId: null,
+            unit: "kg",
+            productName: x.product.name,
+            pouchCode: "Bulk",
+            labelCode: null,
+            fillGrams: 1000,
+            ratePerKgPaise: x.rate,
+            pouchRatePaise: 0,
+            labelRatePaise: 0,
+            shippingRatePaise: 0,
+            unitPricePaise: x.rate,
+            quantity: x.kg,
+            lineTotalPaise: x.lineTotalPaise,
+            hsnCode: x.product.hsnCode,
+            gstBps: x.product.gstBps,
+          })),
+        },
+      },
+    });
+    await logStatus(tx, created.id, null, "APPROVED", actor, "Bulk order placed (no artwork needed)");
+    return created;
+  });
+
+  await notifyOrder("order.placed", order.id);
+  revalidatePath("/portal");
+  revalidatePath("/admin");
+  redirect(`/portal/orders/${order.id}?ok=${encodeURIComponent(`Order ${order.number} placed. Thank you!`)}`);
 }

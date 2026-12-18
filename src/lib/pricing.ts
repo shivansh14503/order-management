@@ -74,3 +74,11 @@ export function rupeesToPaise(input: string): number | null {
   const [whole, frac = ""] = s.split(".");
   return Number(whole) * 100 + Number(frac.padEnd(2, "0"));
 }
+
+/** Bulk lines are whole kilograms at the bulk rate per kg. */
+export function checkBulkKg(kg: number, rule: { minKg: number; stepKg: number }): string | null {
+  if (!Number.isInteger(kg) || kg <= 0) return "Enter whole kilograms";
+  if (kg < rule.minKg) return `Minimum ${rule.minKg} kg`;
+  if (rule.stepKg > 1 && kg % rule.stepKg !== 0) return `Order in multiples of ${rule.stepKg} kg`;
+  return null;
+}
