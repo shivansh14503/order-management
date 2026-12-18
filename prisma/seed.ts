@@ -61,7 +61,8 @@ async function seedMasters() {
         zoneW: p.label.w / p.w,
         zoneH: p.label.h / p.h,
         zoneX: (1 - p.label.w / p.w) / 2,
-        zoneY: 0.3,
+        // Centre the label below the zip, keeping it on the pouch face.
+        zoneY: Math.min(1 - p.label.h / p.h - 0.04, Math.max(0.15, (1 - p.label.h / p.h) / 2 + 0.05)),
         sortOrder: p.sort,
         rates: { create: { ratePaise: p.pouch, effectiveFrom: FROM } },
         shippingRates: { create: { ratePaise: p.ship, effectiveFrom: FROM } },

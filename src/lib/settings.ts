@@ -1,0 +1,38 @@
+import "server-only";
+import { db } from "@/lib/db";
+
+export type CompanySettings = {
+  companyName: string;
+  gstin: string;
+  state: string;
+  address: string;
+  phone: string;
+  email: string;
+  orderPrefix: string;
+  teamAlertEmails: string; // comma separated
+  teamAlertWhatsapp: string; // comma separated
+  orderTerms: string;
+};
+
+export const DEFAULT_SETTINGS: CompanySettings = {
+  companyName: "SnoBite",
+  gstin: "",
+  state: "Assam",
+  address: "Kamdhenu Enterprises, Barpeta Road, Assam",
+  phone: "+91 96676 58696",
+  email: "info@snobite.in",
+  orderPrefix: "SB-WL-",
+  teamAlertEmails: "",
+  teamAlertWhatsapp: "",
+  orderTerms:
+    "Orders can't be cancelled once confirmed. Production starts after artwork approval and the advance in your payment term. GST is added on the invoice.",
+};
+
+export async function getSettings(): Promise<CompanySettings> {
+  const row = await db.appSetting.findUnique({ where: { key: "company" } });
+  return { ...DEFAULT_SETTINGS, ...((row?.value as Partial<CompanySettings>) ?? {}) };
+}
+
+export async function saveSettings(value: CompanySettings) {
+  await db.appSetting.upsert({ where: { key: "company" }, update: { value }, create: { key: "company", value } });
+}
