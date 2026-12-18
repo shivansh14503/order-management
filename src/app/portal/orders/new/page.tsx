@@ -4,6 +4,7 @@ import { OrderWizard } from "@/components/orders/order-wizard";
 import { getCurrentUser } from "@/lib/auth";
 import { getCatalog } from "@/lib/catalog";
 import { db } from "@/lib/db";
+import { getPartyDetails } from "@/lib/party-details";
 import { getSettings } from "@/lib/settings";
 
 export const metadata: Metadata = { title: "New Order" };
@@ -11,7 +12,7 @@ export const metadata: Metadata = { title: "New Order" };
 export default async function NewOrderPage() {
   const user = (await getCurrentUser())!;
   const customerId = user.customer!.id;
-  const [catalog, customer, defaultTerm, settings] = await Promise.all([
+  const [catalog, customer, defaultTerm, settings, party] = await Promise.all([
     getCatalog({ customerId }),
     db.customer.findUniqueOrThrow({
       where: { id: customerId },
@@ -19,6 +20,7 @@ export default async function NewOrderPage() {
     }),
     db.paymentTerm.findFirst({ where: { isDefault: true } }),
     getSettings(),
+    getPartyDetails(customerId),
   ]);
 
   const termName = (customer.paymentTerm ?? defaultTerm)?.name ?? "As agreed with SnoBite";
@@ -44,7 +46,8 @@ export default async function NewOrderPage() {
       <OrderWizard
         catalog={catalog}
         brands={customer.brands.map((b) => b.name)}
-        addresses={customer.addresses}
+        savedAddresses={customer.addresses}
+        party={party}
         termName={termName}
         orderTerms={settings.orderTerms}
       />

@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { pricePerPiece, type PieceBreakdown } from "@/lib/pricing";
+import { pricePerPiece, snapFillGrams, type FillRule, type PieceBreakdown } from "@/lib/pricing";
 
 type Dated = { effectiveFrom: Date };
 
@@ -24,12 +24,19 @@ export type CatalogPouch = {
   zone: { x: number; y: number; w: number; h: number };
   minQty: number;
   qtyStep: number;
+  /** Set when partners choose the fill weight for this pouch size. */
+  adjustable: { minGrams: number; maxGrams: number; stepGrams: number } | null;
   pouchRatePaise: number | null;
   labelRatePaise: number | null;
   shippingRatePaise: number | null;
 };
 
-export type CatalogOption = { pouchId: string; fillGrams: number; price: PieceBreakdown };
+/**
+ * A product in one pouch size. `fillGrams` and `price` are for the starting
+ * weight; with an adjustable rule the partner can choose another weight and the
+ * price is worked out again with pricePerPiece.
+ */
+export type CatalogOption = { pouchId: string; fillGrams: number; rule: FillRule; price: PieceBreakdown };
 
 export type CatalogProduct = {
   id: string;
@@ -84,6 +91,10 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
     zone: { x: p.zoneX, y: p.zoneY, w: p.zoneW, h: p.zoneH },
     minQty: p.minQty,
     qtyStep: p.qtyStep,
+    adjustable:
+      p.fillMode === "ADJUSTABLE" && p.minFillGrams && p.maxFillGrams
+        ? { minGrams: p.minFillGrams, maxGrams: p.maxFillGrams, stepGrams: p.fillStepGrams }
+        : null,
     pouchRatePaise: rateAt(p.rates, at)?.ratePaise ?? null,
     labelRatePaise: rateAt(p.labelSpec.rates, at)?.ratePaise ?? null,
     shippingRatePaise: rateAt(p.shippingRates, at)?.ratePaise ?? null,
@@ -102,11 +113,14 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
       const pouch = pouchById.get(fill.pouchId);
       if (!pouch || ratePerKgPaise == null) continue;
       if (pouch.pouchRatePaise == null || pouch.labelRatePaise == null || pouch.shippingRatePaise == null) continue;
+      const rule: FillRule = pouch.adjustable ? { mode: "ADJUSTABLE", ...pouch.adjustable } : { mode: "FIXED", fillGrams: fill.fillGrams };
+      const fillGrams = snapFillGrams(fill.fillGrams, rule);
       options.push({
         pouchId: pouch.id,
-        fillGrams: fill.fillGrams,
+        fillGrams,
+        rule,
         price: pricePerPiece({
-          fillGrams: fill.fillGrams,
+          fillGrams,
           ratePerKgPaise,
           pouchRatePaise: pouch.pouchRatePaise,
           labelRatePaise: pouch.labelRatePaise,

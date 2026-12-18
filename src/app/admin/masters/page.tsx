@@ -172,7 +172,10 @@ async function PacksTab() {
   return (
     <LeafCard tone="white">
       <CardTitle>Pouches, labels and shipping</CardTitle>
-      <p className="mt-1 text-sm text-ink/70">All rates are per pouch. Each pouch size comes with one label size.</p>
+      <p className="mt-1 text-sm text-ink/70">
+        All rates are per pouch. Each pouch size comes with one label size. With &quot;Partner chooses&quot;, partners pick the fill weight on a slider between
+        the minimum and maximum, starting from each fruit&apos;s fill weight, and the price follows the weight.
+      </p>
       <Table className="mt-4">
         <thead>
           <tr>
@@ -212,6 +215,21 @@ async function PacksTab() {
                   <label className="col-span-2 flex items-center gap-2 self-end pb-2 text-sm">
                     <input type="checkbox" name="active" defaultChecked={p.active} className="size-4 accent-leaf" /> Offered
                   </label>
+                  <Label text="Fill weight">
+                    <Select name="fillMode" defaultValue={p.fillMode} aria-label={`${p.code} fill weight`}>
+                      <option value="FIXED">Fixed by SnoBite</option>
+                      <option value="ADJUSTABLE">Partner chooses</option>
+                    </Select>
+                  </Label>
+                  <Label text="Min g">
+                    <Input name="minFillGrams" aria-label={`${p.code} minimum grams`} defaultValue={p.minFillGrams != null ? String(p.minFillGrams) : ""} className="w-20" />
+                  </Label>
+                  <Label text="Max g">
+                    <Input name="maxFillGrams" aria-label={`${p.code} maximum grams`} defaultValue={p.maxFillGrams != null ? String(p.maxFillGrams) : ""} className="w-20" />
+                  </Label>
+                  <Label text="Step g">
+                    <Input name="fillStepGrams" aria-label={`${p.code} gram step`} defaultValue={String(p.fillStepGrams)} className="w-20" />
+                  </Label>
                   {(["zoneX", "zoneY", "zoneW", "zoneH"] as const).map((k) => (
                     <Label key={k} text={{ zoneX: "Label left %", zoneY: "Label top %", zoneW: "Label width %", zoneH: "Label height %" }[k]}>
                       <Input name={k} defaultValue={String(Math.round(p[k] * 1000) / 10)} className="w-20" />
@@ -252,6 +270,11 @@ async function FillsTab() {
                 {pouches.map((p) => (
                   <Th key={p.id} className="text-center">
                     Pouch {p.code.replace("x", "×")}
+                    {p.fillMode === "ADJUSTABLE" ? (
+                      <span className="block normal-case tracking-normal text-ink/60">
+                        partner chooses {p.minFillGrams}–{p.maxFillGrams} g; this is the start
+                      </span>
+                    ) : null}
                   </Th>
                 ))}
               </tr>

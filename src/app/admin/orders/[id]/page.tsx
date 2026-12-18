@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArtworkBadge, ArtworkHistory, ItemsTable, LatestArtwork, ShipTo, StageTracker, Timeline } from "@/components/orders/order-parts";
+import { ArtworkBadge, ArtworkHistory, BillTo, ItemsTable, LatestArtwork, ShipTo, StageTracker, Timeline } from "@/components/orders/order-parts";
 import { StatusPill } from "@/components/orders/status-pill";
 import { Button } from "@/components/ui/button";
 import { Flash } from "@/components/ui/flash";
@@ -200,6 +200,12 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
           <div className="mt-2 text-sm">
             <ShipTo value={order.shipTo} />
           </div>
+          {order.billTo ? (
+            <div className="mt-3 border-t border-ink/10 pt-3 text-sm">
+              <p className="mb-1 text-xs uppercase tracking-[1px] text-ink/60">Bill to</p>
+              <BillTo value={order.billTo} />
+            </div>
+          ) : null}
           {order.notes ? <p className="mt-3 rounded-[18px] bg-mint-soft p-3 text-sm">Partner note: {order.notes}</p> : null}
           {order.dispatch ? (
             <p className="mt-3 text-sm">

@@ -188,11 +188,23 @@ model Pouch {
   zoneH         Float              @default(0.45)
   minQty        Int                @default(500)
   qtyStep       Int                @default(100)
+  // FIXED: each product's fill weight is set by SnoBite (ProductPouchFill).
+  // ADJUSTABLE: the partner picks a weight between minFillGrams and maxFillGrams,
+  // in steps of fillStepGrams; the product's fill weight is the starting point.
+  fillMode      FillMode           @default(FIXED)
+  minFillGrams  Int?
+  maxFillGrams  Int?
+  fillStepGrams Int                @default(5)
   sortOrder     Int                @default(0)
   active        Boolean            @default(true)
   rates         PouchRate[]
   shippingRates ShippingRate[]
   fills         ProductPouchFill[]
+}
+
+enum FillMode {
+  FIXED
+  ADJUSTABLE
 }
 
 model PouchRate {
@@ -283,6 +295,8 @@ model Order {
   creditDays       Int?
   // Delivery snapshot
   shipTo           Json
+  // Billing party as entered at checkout (name, GSTIN, address). Null on older orders.
+  billTo           Json?
   notes            String?
   subtotalPaise    Int
   gstEstimatePaise Int

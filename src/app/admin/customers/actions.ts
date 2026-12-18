@@ -5,9 +5,8 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { back, dateIST, optStr, paise, str } from "@/lib/forms";
+import { GSTIN_RE as GSTIN } from "@/lib/party";
 import { hashPassword } from "@/lib/password";
-
-const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/;
 
 function customerFields(fd: FormData, path: string) {
   const companyName = str(fd, "companyName");
