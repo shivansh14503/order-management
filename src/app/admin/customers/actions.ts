@@ -1,0 +1,171 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requireRole } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { back, dateIST, optStr, paise, str } from "@/lib/forms";
+import { hashPassword } from "@/lib/password";
+
+const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/;
+
+function customerFields(fd: FormData, path: string) {
+  const companyName = str(fd, "companyName");
+  if (!companyName) back(path, { error: "Company name is required" });
+  const gstin = optStr(fd, "gstin")?.toUpperCase() ?? null;
+  if (gstin && !GSTIN.test(gstin)) back(path, { error: "That GSTIN doesn't look right (15 characters, like 06ABCDE1234F1Z5)" });
+  const limitRaw = str(fd, "creditLimit");
+  const creditLimitPaise = limitRaw ? paise(fd, "creditLimit") : null;
+  if (limitRaw && creditLimitPaise == null) back(path, { error: "Credit limit must be an amount in rupees" });
+  const type = str(fd, "type") === "BULK" ? "BULK" : "WHITE_LABEL";
+  return {
+    companyName,
+    contactName: optStr(fd, "contactName"),
+    email: optStr(fd, "email")?.toLowerCase() ?? null,
+    phone: optStr(fd, "phone"),
+    whatsappOptIn: fd.get("whatsappOptIn") === "on",
+    gstin,
+    type: type as "BULK" | "WHITE_LABEL",
+    paymentTermId: optStr(fd, "paymentTermId"),
+    creditLimitPaise,
+    notes: optStr(fd, "notes"),
+  };
+}
+
+export async function createCustomer(fd: FormData) {
+  await requireRole("ADMIN", "STAFF");
+  const data = customerFields(fd, "/admin/customers");
+  const defaultTerm = data.paymentTermId ? null : await db.paymentTerm.findFirst({ where: { isDefault: true } });
+  const c = await db.customer.create({ data: { ...data, paymentTermId: data.paymentTermId ?? defaultTerm?.id } });
+  revalidatePath("/admin/customers");
+  redirect(`/admin/customers/${c.id}?ok=${encodeURIComponent("Customer added. Create their login below.")}`);
+}
+
+export async function updateCustomer(fd: FormData) {
+  await requireRole("ADMIN", "STAFF");
+  const id = str(fd, "id");
+  const path = `/admin/customers/${id}`;
+  await db.customer.update({ where: { id }, data: { ...customerFields(fd, path), active: fd.get("active") === "on" } });
+  revalidatePath(path);
+  back(path, { ok: "Details saved" });
+}
+
+export async function addBrand(fd: FormData) {
+  await requireRole("ADMIN", "STAFF");
+  const customerId = str(fd, "customerId");
+  const name = str(fd, "name");
+  const path = `/admin/customers/${customerId}`;
+  if (!name) back(path, { error: "Brand name is required" });
+  await db.customerBrand.upsert({ where: { customerId_name: { customerId, name } }, update: {}, create: { customerId, name } });
+  revalidatePath(path);
+  back(path, { ok: `Brand ${name} added` });
+}
+
+export async function removeBrand(fd: FormData) {
+  await requireRole("ADMIN", "STAFF");
+  const customerId = str(fd, "customerId");
+  await db.customerBrand.deleteMany({ where: { id: str(fd, "id"), customerId } });
+  revalidatePath(`/admin/customers/${customerId}`);
+  back(`/admin/customers/${customerId}`, { ok: "Brand removed" });
+}
+
+export async function addAddress(fd: FormData) {
+  const user = await requireRole("ADMIN", "STAFF", "CUSTOMER");
+  // Partners can only add to their own company.
+  const customerId = user.role === "CUSTOMER" ? user.customer!.id : str(fd, "customerId");
+  const path = user.role === "CUSTOMER" ? "/portal/profile" : `/admin/customers/${customerId}`;
+  const data = {
+    label: str(fd, "label") || "Address",
+    line1: str(fd, "line1"),
+    line2: optStr(fd, "line2"),
+    city: str(fd, "city"),
+    state: str(fd, "state"),
+    pincode: str(fd, "pincode"),
+    phone: optStr(fd, "phone"),
+  };
+  if (!data.line1 || !data.city || !data.state || !/^\d{6}$/.test(data.pincode)) {
+    back(path, { error: "Address needs a street, city, state and a 6-digit PIN code" });
+  }
+  const count = await db.address.count({ where: { customerId } });
+  await db.address.create({ data: { ...data, customerId, isDefault: count === 0 } });
+  revalidatePath(path);
+  back(path, { ok: "Address added" });
+}
+
+export async function removeAddress(fd: FormData) {
+  const user = await requireRole("ADMIN", "STAFF", "CUSTOMER");
+  const customerId = user.role === "CUSTOMER" ? user.customer!.id : str(fd, "customerId");
+  const path = user.role === "CUSTOMER" ? "/portal/profile" : `/admin/customers/${customerId}`;
+  await db.address.deleteMany({ where: { id: str(fd, "id"), customerId } });
+  revalidatePath(path);
+  back(path, { ok: "Address removed" });
+}
+
+export async function addSpecialRate(fd: FormData) {
+  await requireRole("ADMIN");
+  const customerId = str(fd, "customerId");
+  const path = `/admin/customers/${customerId}`;
+  const rate = paise(fd, "ratePerKg");
+  const from = dateIST(fd, "effectiveFrom");
+  const to = str(fd, "effectiveTo") ? dateIST(fd, "effectiveTo") : null;
+  if (!rate || !from) back(path, { error: "Special rates need a rate per kg and a start date" });
+  if (to && to <= from) back(path, { error: "The end date must be after the start date" });
+  await db.customerProductRate.create({
+    data: { customerId, productId: str(fd, "productId"), ratePerKgPaise: rate, effectiveFrom: from, effectiveTo: to },
+  });
+  revalidatePath(path);
+  back(path, { ok: "Special rate saved" });
+}
+
+export async function endSpecialRate(fd: FormData) {
+  await requireRole("ADMIN");
+  const customerId = str(fd, "customerId");
+  await db.customerProductRate.updateMany({ where: { id: str(fd, "id"), customerId }, data: { effectiveTo: new Date() } });
+  revalidatePath(`/admin/customers/${customerId}`);
+  back(`/admin/customers/${customerId}`, { ok: "Special rate ended today" });
+}
+
+/** Create a login. Used for partner logins (customerId set) and team users. */
+export async function createLogin(fd: FormData) {
+  await requireRole("ADMIN");
+  const customerId = optStr(fd, "customerId");
+  const path = customerId ? `/admin/customers/${customerId}` : "/admin/settings";
+  const email = str(fd, "email").toLowerCase();
+  const name = str(fd, "name");
+  const password = str(fd, "password");
+  const role = customerId ? "CUSTOMER" : str(fd, "role") === "ADMIN" ? "ADMIN" : "STAFF";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name) back(path, { error: "Enter a name and a valid email" });
+  if (password.length < 10) back(path, { error: "Passwords need at least 10 characters" });
+  try {
+    await db.user.create({
+      data: { email, name, phone: optStr(fd, "phone"), role, customerId, passwordHash: await hashPassword(password) },
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code === "P2002") back(path, { error: `${email} already has a login` });
+    throw e;
+  }
+  revalidatePath(path);
+  back(path, { ok: `Login created for ${email}. Share the password with them privately.` });
+}
+
+export async function setLoginActive(fd: FormData) {
+  const me = await requireRole("ADMIN");
+  const id = str(fd, "id");
+  const customerId = optStr(fd, "customerId");
+  const path = customerId ? `/admin/customers/${customerId}` : "/admin/settings";
+  if (id === me.id) back(path, { error: "You can't switch off your own login" });
+  await db.user.update({ where: { id }, data: { active: str(fd, "active") === "true" } });
+  revalidatePath(path);
+  back(path, { ok: "Login updated" });
+}
+
+export async function resetPassword(fd: FormData) {
+  await requireRole("ADMIN");
+  const id = str(fd, "id");
+  const customerId = optStr(fd, "customerId");
+  const path = customerId ? `/admin/customers/${customerId}` : "/admin/settings";
+  const password = str(fd, "password");
+  if (password.length < 10) back(path, { error: "Passwords need at least 10 characters" });
+  await db.user.update({ where: { id }, data: { passwordHash: await hashPassword(password) } });
+  back(path, { ok: "Password changed. Share it with them privately." });
+}
