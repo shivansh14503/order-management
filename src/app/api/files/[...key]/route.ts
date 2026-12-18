@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { mimeForKey, readStored } from "@/lib/storage";
+import { mimeForKey, readStored, signedDownloadUrl } from "@/lib/storage";
 
 /** Serve an uploaded file to someone allowed to see it. */
 export async function GET(_req: Request, ctx: RouteContext<"/api/files/[...key]">) {
@@ -23,6 +23,10 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/files/[...key]"
   if (!allowed) return new NextResponse("Not found", { status: 404 });
 
   try {
+    // Bucket storage: hand the browser a short-lived link instead of streaming
+    // through the app (Vercel caps function responses at ~4.5 MB).
+    const signed = await signedDownloadUrl(key);
+    if (signed) return NextResponse.redirect(signed, { status: 302, headers: { "Cache-Control": "private, no-store" } });
     const data = await readStored(key);
     return new NextResponse(new Uint8Array(data), {
       headers: {
