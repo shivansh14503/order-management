@@ -53,7 +53,7 @@ CREATE DATABASE snobite_portal OWNER snobite;
 
 ## Deploying on Vercel
 
-Import the repo in Vercel and set `DATABASE_URL`, `SESSION_SECRET` (and the `SEED_*` values) under Project → Settings → Environment Variables. Vercel runs `npm run vercel-build`, which applies pending migrations with `prisma migrate deploy` before `next build`. Seed the first admin once with `npm run db:seed` against that database.
+Import the repo in Vercel and set `DATABASE_URL`, `SESSION_SECRET` (and the `SEED_*` values) under Project → Settings → Environment Variables. Vercel runs `npm run vercel-build`, which applies pending migrations with `prisma migrate deploy`, creates the first admin from the `SEED_*` variables if that account doesn't exist yet (existing users are never changed), then runs `next build`.
 
 ## Conventions
 

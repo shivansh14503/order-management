@@ -14,7 +14,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "vercel-build": "prisma migrate deploy && next build"
+    "vercel-build": "prisma migrate deploy && tsx prisma/seed.ts --if-configured && next build"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

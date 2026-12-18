@@ -3,6 +3,9 @@
  * variables. Safe to run more than once: existing users are left untouched.
  *
  *   npm run db:seed
+ *
+ * Deploys run it with --if-configured, which skips quietly when the seed
+ * variables are not set.
  */
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -44,6 +47,10 @@ async function main() {
   const adminEmail = process.env.SEED_ADMIN_EMAIL;
   const adminPassword = process.env.SEED_ADMIN_PASSWORD;
   if (!adminEmail || !adminPassword) {
+    if (process.argv.includes("--if-configured")) {
+      console.log("No SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD set, skipping seed.");
+      return;
+    }
     throw new Error("Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD in .env before seeding");
   }
   console.log("Seeding users…");
