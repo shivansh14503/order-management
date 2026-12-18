@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+/*
+ * SnoBite design tokens, taken from snobite.in (see DESIGN.md in the project
+ * files). Fonts come from next/font in src/app/layout.tsx.
+ */
+@theme {
+  --font-display: var(--font-alkatra), "Alkatra", system-ui, sans-serif;
+  --font-sans: var(--font-lato), "Lato", system-ui, sans-serif;
+
+  --color-leaf: #39b54a;
+  --color-leaf-dark: #37a74a;
+  --color-leaf-deep: #1a5422;
+  --color-ocean: #1b75af;
+  --color-ocean-logo: #0f75bc;
+  --color-ocean-deep: #0a2b41;
+  --color-mint: #d1e7c4;
+  --color-mint-soft: #eef7e6;
+  --color-mint-strong: #8ac269;
+  --color-sun: #efd658;
+  --color-ink: #000000;
+  --color-paper: #ffffff;
+  --color-muted: rgb(0 0 0 / 0.75);
+  --color-danger: #d64545;
+
+  /* Fruit pastels, behind product and pouch shots and on KPI tiles */
+  --color-pineapple: #fef4af;
+  --color-mango: #f2e18f;
+  --color-orange: #fed8a9;
+  --color-strawberry: #f9c6cf;
+  --color-kiwi: #ccdb9a;
+  --color-apple: #e8b4a6;
+  --color-banana: #e5ddb0;
+
+  --radius-pill: 40px;
+  --radius-field: 25px;
+
+  --tracking-display: 0.72px;
+  --tracking-body: 0.6px;
+  --tracking-button: 1px;
+  --tracking-eyebrow: 1.3px;
+
+  --shadow-focus: 0 0 0 3px rgb(57 181 74 / 0.3);
+}
+
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-paper);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    letter-spacing: var(--tracking-body);
+    line-height: 1.4;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: var(--tracking-display);
+    line-height: 1.25;
+  }
+
+  a {
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: none;
+    box-shadow: var(--shadow-focus);
+  }
+}
+
+@layer components {
+  /* Signature leaf shape: two big rounded corners on one diagonal. */
+  .leaf {
+    border-radius: 30px 10px 30px;
+  }
+}
