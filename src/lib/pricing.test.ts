@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkBulkKg, checkQuantity, gstEstimate, lineTotal, orderTotals, pricePerPiece, rupeesToPaise } from "./pricing";
+import { checkBulkKg, checkFillGrams, checkFillRange, snapFillGrams, checkQuantity, gstEstimate, lineTotal, orderTotals, pricePerPiece, rupeesToPaise } from "./pricing";
 
 // The Banana example from the build plan: Rs. 1,200 / kg.
 const banana = 120_000;
@@ -98,5 +98,51 @@ describe("checkBulkKg", () => {
   });
   it("prices 50 kg of Banana at a bulk rate", () => {
     expect(lineTotal(110_000, 50)).toBe(5_500_000); // Rs. 1,100/kg × 50 kg = Rs. 55,000
+  });
+});
+
+describe("adjustable fill weight", () => {
+  const rule = { mode: "ADJUSTABLE", minGrams: 15, maxGrams: 40, stepGrams: 5 } as const;
+  // Banana ₹1200/kg in a 6x8 pouch (₹7) with a 4x6 label (₹5.50) and ₹2 shipping.
+  const banana6x8 = (fillGrams: number) =>
+    pricePerPiece({ fillGrams, ratePerKgPaise: 120000, pouchRatePaise: 700, labelRatePaise: 550, shippingRatePaise: 200 }).unitPricePaise;
+
+  it("prices the chosen weight", () => {
+    expect(banana6x8(25)).toBe(4450); // the fixed fill still gives ₹44.50
+    expect(banana6x8(20)).toBe(3850); // 20 g × ₹1.20 = ₹24 + 7 + 5.50 + 2
+    expect(banana6x8(40)).toBe(6250);
+  });
+
+  it("allows weights inside the range on the step", () => {
+    expect(checkFillGrams(15, rule)).toBeNull();
+    expect(checkFillGrams(30, rule)).toBeNull();
+    expect(checkFillGrams(40, rule)).toBeNull();
+  });
+
+  it("rejects weights outside the range or off the step", () => {
+    expect(checkFillGrams(10, rule)).toMatch(/between 15 g and 40 g/);
+    expect(checkFillGrams(45, rule)).toMatch(/between/);
+    expect(checkFillGrams(22, rule)).toMatch(/steps of 5 g/);
+    expect(checkFillGrams(20.5, rule)).toMatch(/whole grams/);
+  });
+
+  it("only accepts the set weight for a fixed pouch", () => {
+    expect(checkFillGrams(25, { mode: "FIXED", fillGrams: 25 })).toBeNull();
+    expect(checkFillGrams(30, { mode: "FIXED", fillGrams: 25 })).toMatch(/filled with 25 g/);
+  });
+
+  it("snaps a starting weight into the range", () => {
+    expect(snapFillGrams(25, rule)).toBe(25);
+    expect(snapFillGrams(5, rule)).toBe(15);
+    expect(snapFillGrams(99, rule)).toBe(40);
+    expect(snapFillGrams(23, rule)).toBe(25);
+    expect(snapFillGrams(99, { mode: "FIXED", fillGrams: 25 })).toBe(25);
+  });
+
+  it("checks the admin's range settings", () => {
+    expect(checkFillRange(15, 40, 5)).toBeNull();
+    expect(checkFillRange(40, 15, 5)).toMatch(/more than/);
+    expect(checkFillRange(15, 42, 5)).toMatch(/divide evenly/);
+    expect(checkFillRange(0, 40, 5)).toMatch(/above 0/);
   });
 });

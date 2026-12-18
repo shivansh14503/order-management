@@ -267,7 +267,7 @@ export function ShipTo({ value }: { value: unknown }) {
   const a = (value ?? {}) as Record<string, string | null>;
   return (
     <address className="not-italic">
-      <b>{a.label}</b>
+      <b>{a.name || a.label}</b>
       <br />
       {a.line1}
       {a.line2 ? `, ${a.line2}` : ""}
@@ -280,5 +280,18 @@ export function ShipTo({ value }: { value: unknown }) {
         </>
       ) : null}
     </address>
+  );
+}
+
+/** Billing party saved at checkout (orders placed before it existed have none). */
+export function BillTo({ value }: { value: unknown }) {
+  if (!value) return null;
+  const a = value as Record<string, string | null>;
+  return (
+    <div>
+      <ShipTo value={a} />
+      {a.gstin ? <p>GSTIN {a.gstin}</p> : null}
+      {a.email ? <p>{a.email}</p> : null}
+    </div>
   );
 }

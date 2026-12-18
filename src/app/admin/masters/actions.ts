@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { back, dateIST, int, optStr, paise, str } from "@/lib/forms";
+import { checkFillRange } from "@/lib/pricing";
 
 const PASTELS = ["pineapple", "mango", "orange", "strawberry", "kiwi", "apple", "banana"];
 
@@ -93,9 +94,29 @@ export async function savePouch(fd: FormData) {
   if (x == null || y == null || !w || !h || x + w > 1.0001 || y + h > 1.0001) {
     back("/admin/masters?tab=packs", { error: "The label zone must fit inside the pouch (percentages from 0 to 100)" });
   }
+  const fillMode = str(fd, "fillMode") === "ADJUSTABLE" ? "ADJUSTABLE" : "FIXED";
+  const minFillGrams = int(fd, "minFillGrams");
+  const maxFillGrams = int(fd, "maxFillGrams");
+  const fillStepGrams = int(fd, "fillStepGrams") ?? 5;
+  if (fillMode === "ADJUSTABLE") {
+    const err = checkFillRange(minFillGrams ?? 0, maxFillGrams ?? 0, fillStepGrams);
+    if (err) back("/admin/masters?tab=packs", { error: err });
+  }
   await db.pouch.update({
     where: { id },
-    data: { minQty, qtyStep, zoneX: x, zoneY: y, zoneW: w, zoneH: h, active: fd.get("active") === "on" },
+    data: {
+      minQty,
+      qtyStep,
+      zoneX: x,
+      zoneY: y,
+      zoneW: w,
+      zoneH: h,
+      active: fd.get("active") === "on",
+      fillMode,
+      minFillGrams,
+      maxFillGrams,
+      fillStepGrams: fillStepGrams > 0 ? fillStepGrams : 5,
+    },
   });
   done("packs", "Pouch saved");
 }
