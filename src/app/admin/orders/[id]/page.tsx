@@ -216,6 +216,9 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
               ) : null}
             </p>
           ) : null}
+          <a href={`/api/tally/${order.id}`} className="mt-4 inline-block text-sm text-ocean underline">
+            Download Tally vouchers (XML)
+          </a>
           {me?.role === "ADMIN" && canCancel(order.status) ? (
             <details className="mt-4">
               <summary className="cursor-pointer text-sm text-danger">Cancel this order</summary>

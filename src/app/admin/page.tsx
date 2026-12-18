@@ -1,44 +1,40 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Palette, ShoppingCart, Truck, Wallet } from "lucide-react";
+import { StatusPill } from "@/components/orders/status-pill";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiTile } from "@/components/ui/kpi-tile";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
+import { Table, Td, Th } from "@/components/ui/table";
 import { getCurrentUser } from "@/lib/auth";
+import { cn } from "@/lib/cn";
 import { formatDay, greetingFor } from "@/lib/dates";
-import { db } from "@/lib/db";
-import { formatPaise } from "@/lib/format";
-import { ORDER_STAGES } from "@/lib/order-stages";
+import { formatCount, formatPaise } from "@/lib/format";
+import { dashboardData } from "@/lib/metrics";
+import { itemsSummary } from "@/lib/order-view";
+import { STATUSES, STATUS_LABEL, type Status } from "@/lib/workflow";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
+const ACTION_TONE = { review: "bg-orange", payment: "bg-strawberry", dispatch: "bg-[#dbeaf5]", start: "bg-mint" };
+
 export default async function AdminDashboard() {
-  const user = (await getCurrentUser())!; // the layout has already required it
+  const user = (await getCurrentUser())!;
   const now = new Date();
-  const [partners, partnerLogins] = await Promise.all([
-    db.customer.count({ where: { active: true } }),
-    db.user.count({ where: { role: "CUSTOMER", active: true } }),
-  ]);
+  const d = await dashboardData();
   const firstName = user.name.split(" ")[0];
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader
-        title={`${greetingFor(now)}, ${firstName}`}
-        subtitle={formatDay(now)}
-        actions={
-          <ButtonLink href="/admin/customers" variant="outline">
-            {partners} active partner{partners === 1 ? "" : "s"}
-          </ButtonLink>
-        }
-      />
+      <PageHeader title={`${greetingFor(now)}, ${firstName}`} subtitle={formatDay(now)} actions={<ButtonLink href="/admin/orders?view=board">Order board</ButtonLink>} />
 
       <section aria-label="Key numbers" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiTile tone="pineapple" label="Orders this month" value={0} note="No orders yet" icon={<ShoppingCart />} />
-        <KpiTile tone="orange" label="Artwork waiting for review" value={0} note="Nothing waiting" icon={<Palette />} />
-        <KpiTile tone="strawberry" label="Overdue payments" value={formatPaise(0)} note="All clear" icon={<Wallet />} />
-        <KpiTile tone="kiwi" label="Pouches shipped" value={0} note="This month" icon={<Truck />} />
+        <KpiTile tone="pineapple" label="Orders this month" value={d.monthCount} icon={<ShoppingCart />} />
+        <KpiTile tone="orange" label="Artwork waiting for review" value={d.reviewCount} note={d.reviewCount ? "Needs attention" : "Nothing waiting"} icon={<Palette />} />
+        <KpiTile tone="strawberry" label="Payments due" value={formatPaise(d.duePaise)} note={`${d.dueAccounts} account${d.dueAccounts === 1 ? "" : "s"}`} icon={<Wallet />} />
+        <KpiTile tone="kiwi" label="Pouches shipped" value={formatCount(d.shippedPouches)} note="This month" icon={<Truck />} />
       </section>
 
       <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
@@ -46,32 +42,103 @@ export default async function AdminDashboard() {
           <LeafCard tone="white">
             <CardTitle>Orders by stage</CardTitle>
             <ul className="mt-4 flex flex-wrap gap-3">
-              {ORDER_STAGES.map((s) => (
-                <li key={s.key} className={`flex items-center gap-3 rounded-pill px-4 py-2 text-sm ${s.tone}`}>
-                  {s.label}
-                  <span className="grid size-6 place-items-center rounded-full bg-white text-xs font-bold">0</span>
+              {STATUSES.filter((s) => s !== "CANCELLED").map((s) => (
+                <li key={s}>
+                  <Link href={`/admin/orders?status=${s}`} className="flex items-center gap-3 rounded-pill bg-mint px-4 py-2 text-sm no-underline">
+                    {STATUS_LABEL[s]}
+                    <span className="grid size-6 place-items-center rounded-full bg-white text-xs font-bold">{d.byStatus[s] ?? 0}</span>
+                  </Link>
                 </li>
               ))}
             </ul>
           </LeafCard>
           <LeafCard tone="white">
-            <CardTitle>Recent orders</CardTitle>
-            <EmptyState title="No orders yet">
-              Partner orders will show up here once ordering opens.
-            </EmptyState>
+            <div className="flex items-center justify-between">
+              <CardTitle>Recent orders</CardTitle>
+              <Link href="/admin/orders" className="text-sm text-ocean">
+                View all orders
+              </Link>
+            </div>
+            {d.recent.length === 0 ? (
+              <EmptyState title="No orders yet">Partner orders will show up here.</EmptyState>
+            ) : (
+              <Table className="mt-3">
+                <thead>
+                  <tr>
+                    <Th>Order</Th>
+                    <Th>Partner</Th>
+                    <Th>Items</Th>
+                    <Th>Value</Th>
+                    <Th>Stage</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.recent.map((o) => (
+                    <tr key={o.id}>
+                      <Td>
+                        <Link href={`/admin/orders/${o.id}`} className="text-ocean no-underline hover:underline">
+                          {o.number}
+                        </Link>
+                      </Td>
+                      <Td>{o.customer.companyName}</Td>
+                      <Td>{itemsSummary(o.items)}</Td>
+                      <Td>{formatPaise(o.totalPaise)}</Td>
+                      <Td>
+                        <StatusPill status={o.status as Status} />
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            )}
           </LeafCard>
         </div>
         <div className="flex flex-col gap-6">
           <LeafCard tone="white">
             <CardTitle>Needs your action</CardTitle>
-            <EmptyState title="All caught up" />
+            {d.actions.length === 0 && !d.failedAlerts ? (
+              <EmptyState title="All caught up" />
+            ) : (
+              <ul className="mt-3 flex flex-col gap-2">
+                {d.failedAlerts ? (
+                  <li>
+                    <Link href="/admin/integrations?tab=log" className="block rounded-[20px] bg-strawberry p-3 text-sm no-underline">
+                      <b>{d.failedAlerts} alert{d.failedAlerts === 1 ? "" : "s"} failed</b> in the last 7 days
+                    </Link>
+                  </li>
+                ) : null}
+                {d.actions.slice(0, 8).map((a) => (
+                  <li key={`${a.orderId}-${a.kind}`}>
+                    <Link href={`/admin/orders/${a.orderId}`} className={cn("block rounded-[20px] p-3 text-sm no-underline", ACTION_TONE[a.kind])}>
+                      <b>{a.text}</b>
+                      <span className="block text-xs">
+                        {a.number} · {a.company}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
           </LeafCard>
-          <LeafCard tone="mint">
-            <CardTitle>Partner accounts</CardTitle>
-            <p className="mt-3 text-[15px]">
-              {partners} active partner{partners === 1 ? "" : "s"} with {partnerLogins} login
-              {partnerLogins === 1 ? "" : "s"}.
-            </p>
+          <LeafCard tone="white">
+            <CardTitle>Top partners this quarter</CardTitle>
+            {d.topPartners.length ? (
+              <ol className="mt-3 flex flex-col gap-2">
+                {d.topPartners.map((p, i) => (
+                  <li key={p.id} className="flex items-center justify-between gap-2 rounded-pill bg-mint-soft px-4 py-2 text-sm">
+                    <span className="flex items-center gap-2">
+                      <span className="grid size-6 place-items-center rounded-full bg-leaf text-xs text-white">{i + 1}</span>
+                      <Link href={`/admin/customers/${p.id}`} className="no-underline">
+                        {p.name}
+                      </Link>
+                    </span>
+                    <b className="text-leaf-deep">{formatPaise(p.totalPaise)}</b>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-2 text-sm text-ink/70">No orders this quarter yet.</p>
+            )}
           </LeafCard>
         </div>
       </div>

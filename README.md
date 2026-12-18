@@ -61,6 +61,27 @@ Import the repo in Vercel and set `DATABASE_URL`, `SESSION_SECRET` (and the `SEE
 - Dates show in India time (`Asia/Kolkata`) whatever the server's zone.
 - No secrets and no SnoBite brand image files in this repo (it is public). The header uses a text wordmark until the logo is cleared.
 
+## What's built
+
+| Area | Where |
+|---|---|
+| Costing rules (tested) | `src/lib/pricing.ts` |
+| Order workflow and payment gates (tested) | `src/lib/workflow.ts` |
+| Price list per customer at a date | `src/lib/catalog.ts` |
+| Partner order wizard | `src/components/orders/order-wizard.tsx`, `src/app/portal/orders/actions.ts` |
+| Pouch mockup | `src/components/orders/pouch-mockup.tsx` |
+| Admin orders, artwork review, payments, dispatch | `src/app/admin/orders` |
+| Masters (rates with history, fills, terms) | `src/app/admin/masters` |
+| Alerts, templates, delivery log | `src/lib/notify.ts`, `src/lib/integrations.ts`, `src/app/admin/integrations` |
+| Tally XML export (tested) | `src/lib/tally.ts`, `/api/tally/[orderId]` |
+
+Before going live:
+
+- **File storage:** `src/lib/storage.ts` writes to local disk. Vercel's disk doesn't persist, so switch it to S3 or Cloudflare R2.
+- **Real rates:** only Banana's rate is real. `SEED_PLACEHOLDER_PRODUCTS=true` adds made-up fruits for testing; leave it off in production.
+- **Alerts:** email (SMTP or Resend) and WhatsApp (Meta Cloud API) send only once switched on in Integrations; neither has been tried against a live account yet.
+- **Tally:** the XML import hasn't been tried in a real TallyPrime company yet.
+
 ## Build phases
 
-0. Foundation (this) · 1. Masters and rates · 2. Ordering · 3. Artwork and mockup · 4. Operations · 5. Integrations · 6. Bulk orders
+0. Foundation · 1. Masters and rates · 2. Ordering · 3. Artwork and mockup · 4. Operations · 5. Integrations (alerts + Tally XML; live Tally push later) · 6. Bulk orders (not started)
