@@ -12,6 +12,7 @@ import { formatDay } from "@/lib/dates";
 import { formatCount, formatPaise } from "@/lib/format";
 import { getOrderView } from "@/lib/order-view";
 import { outstandingPaise } from "@/lib/orders";
+import { getSettings, listSetting } from "@/lib/settings";
 import { canCancel, dispatchBlocker, MANUAL_NEXT, productionBlocker, STATUS_LABEL } from "@/lib/workflow";
 import { advanceStatus, cancelOrder, dispatchOrder, recordPayment, reviewArtwork } from "../actions";
 
@@ -19,7 +20,8 @@ export const metadata: Metadata = { title: "Order" };
 
 export default async function AdminOrderPage({ params, searchParams }: PageProps<"/admin/orders/[id]">) {
   const [{ id }, sp, me] = await Promise.all([params, searchParams, getCurrentUser()]);
-  const order = await getOrderView(id);
+  const [order, settings] = await Promise.all([getOrderView(id), getSettings()]);
+  const paymentMethods = listSetting(settings.paymentMethods);
   if (!order) notFound();
 
   const facts = {
@@ -183,10 +185,9 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
               <Input name="amount" inputMode="decimal" placeholder="Amount ₹" aria-label="Amount" required />
               <Input type="date" name="receivedAt" defaultValue={todayIST()} aria-label="Received on" required />
               <Select name="method" aria-label="Method">
-                <option>Bank transfer</option>
-                <option>UPI</option>
-                <option>Cheque</option>
-                <option>Cash</option>
+                {paymentMethods.map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
               </Select>
               <Input name="reference" placeholder="UTR / reference" aria-label="Reference" />
               <Button type="submit" size="sm" className="col-span-2">

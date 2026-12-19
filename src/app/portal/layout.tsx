@@ -13,7 +13,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/portal">)
     <div className="flex min-h-screen flex-col bg-mint-soft">
       <header className="bg-mint">
         <div className="mx-auto flex min-h-[80px] max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-3 lg:px-10">
-          <Wordmark href="/portal" tagline={false} badge={user.customer?.type === "BULK" ? "Bulk" : "White Label"} />
+          <Wordmark href="/portal" tagline={false} badge={user.customer?.type === "BULK" ? "Bulk" : "Partner"} />
           <PortalNav items={portalNav} />
           <UserMenu name={user.customer?.companyName ?? user.name} detail={user.name} />
         </div>

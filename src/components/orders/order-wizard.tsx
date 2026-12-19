@@ -10,8 +10,11 @@ import type { Catalog, CatalogOption } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { formatCount, formatPaise } from "@/lib/format";
 import { BillTo, ShipTo, type BillToValue, type ShipToValue } from "@/lib/party";
-import { pastelBg } from "@/lib/pastel";
+import { pastelStyle } from "@/lib/pastel";
 import { checkFillGrams, checkQuantity, gstEstimate, lineTotal, orderTotals, pricePerPiece } from "@/lib/pricing";
+import { shippingRateFor } from "@/lib/shipping";
+import { displayName } from "@/lib/sizes";
+import { INDIAN_STATES } from "@/lib/states";
 
 type Line = {
   productId: string;
@@ -27,7 +30,7 @@ type Step = "fruit" | "pouch" | "label" | "more" | "party" | "review";
 const TRACK: { key: Step; label: string }[] = [
   { key: "fruit", label: "Fruit" },
   { key: "pouch", label: "Pouch & weight" },
-  { key: "label", label: "White label" },
+  { key: "label", label: "Your label" },
   { key: "party", label: "Billing & shipping" },
   { key: "review", label: "Review" },
 ];
@@ -35,7 +38,7 @@ const trackIndex = (s: Step) => (s === "more" ? 2.5 : TRACK.findIndex((t) => t.k
 
 /**
  * Partner order flow, one fruit at a time:
- * fruit → pouch size, weight and quantity → white label → "add another fruit?"
+ * fruit → pouch size, weight and quantity → the partner's label → "add another fruit?"
  * (loops back) → billing and shipping → review all lines → confirm.
  * Prices shown here are a preview; the server prices everything again.
  */
@@ -71,7 +74,18 @@ export function OrderWizard({
   const product = (id: string) => catalog.products.find((p) => p.id === id)!;
   const pouch = (id: string) => catalog.pouches.find((p) => p.id === id)!;
   const option = (l: { productId: string; pouchId: string }) => product(l.productId).options.find((o) => o.pouchId === l.pouchId)!;
-  const priceOf = (l: Line) => pricePerPiece({ ...option(l).price, fillGrams: l.fillGrams });
+  const shipping = sameAsBilling ? toShip(billTo) : shipTo;
+  // Shipping per pouch can depend on the pouch, the quantity and where it ships to.
+  const priceFor = (o: CatalogOption, fillGrams: number, quantity: number) =>
+    pricePerPiece({
+      ...o.price,
+      fillGrams,
+      shippingRatePaise: shippingRateFor(
+        { pouchId: o.pouchId, quantity, state: shipping.state, standardRatePaise: pouch(o.pouchId).shippingRatePaise ?? o.price.shippingRatePaise },
+        catalog.shipping,
+      ).ratePaise,
+    });
+  const priceOf = (l: Line) => priceFor(option(l), l.fillGrams, l.quantity);
 
   const priced = useMemo(
     () =>
@@ -80,7 +94,7 @@ export function OrderWizard({
         return { ...l, price, total: lineTotal(price.unitPricePaise, l.quantity), gstBps: product(l.productId).gstBps };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lines],
+    [lines, shipping.state],
   );
   const totals = orderTotals(priced.map((p) => ({ lineTotalPaise: p.total, gstBps: p.gstBps })));
   const gstTotal = priced.reduce((s, l) => s + gstEstimate(l.total, l.gstBps), 0);
@@ -89,7 +103,6 @@ export function OrderWizard({
   const draftPouch = draft ? pouch(draft.pouchId) : null;
   const qtyError = draft && draftPouch ? checkQuantity(draft.quantity, draftPouch) : null;
   const fillError = draft ? checkFillGrams(draft.fillGrams, option(draft).rule) : null;
-  const shipping = sameAsBilling ? toShip(billTo) : shipTo;
 
   function startFruit(productId: string) {
     const p = product(productId);
@@ -176,11 +189,12 @@ export function OrderWizard({
                         onClick={() => startFruit(p.id)}
                         className={cn(
                           "leaf relative flex aspect-square w-full flex-col items-center justify-end gap-2 p-4 transition-transform hover:-translate-y-0.5",
-                          pastelBg(p.pastel),
                         )}
+                        style={pastelStyle(p.pastel)}
                       >
                         <Snowflake className="mb-auto mt-6 size-14 text-leaf-deep/70" />
                         <span className="font-display text-xl text-ocean">{p.name}</span>
+                        {p.description ? <span className="text-center text-xs text-ink/80">{p.description}</span> : null}
                         <span className="text-xs">
                           {p.ratePerKgPaise != null ? `${formatPaise(p.ratePerKgPaise)} / kg` : ""}
                           {p.special ? " · your rate" : ""}
@@ -220,7 +234,11 @@ export function OrderWizard({
                         className={cn("leaf relative flex w-full flex-col items-start gap-2 bg-mint p-5 text-left", selected && "ring-2 ring-ink")}
                       >
                         {selected ? <span className="absolute -top-2 right-3 rounded-pill bg-ink px-2 text-[10px] tracking-[1px] text-white">SELECTED</span> : null}
-                        <span className="font-display text-xl text-ocean">{pc.code.replace("x", "×")} pouch</span>
+                        <span className="font-display text-xl text-ocean">{displayName(pc.code)} pouch</span>
+                        <span className="-mt-1 text-xs text-ink/70">
+                          {pc.size}
+                          {pc.type ? ` · ${pc.type}` : ""}
+                        </span>
                         {o.rule.mode === "ADJUSTABLE" ? (
                           <>
                             <span>
@@ -229,7 +247,7 @@ export function OrderWizard({
                             <span className="flex items-center gap-1 rounded-pill bg-white/80 px-2 py-0.5 text-xs">
                               <SlidersHorizontal className="size-3" aria-hidden /> You choose the weight
                             </span>
-                            <span className="text-sm font-bold text-leaf-deep">from {formatPaise(pricePerPiece({ ...o.price, fillGrams: o.rule.minGrams }).unitPricePaise)} / piece</span>
+                            <span className="text-sm font-bold text-leaf-deep">from {formatPaise(priceFor(o, o.rule.minGrams, Math.max(draft.quantity, pc.minQty)).unitPricePaise)} / piece</span>
                           </>
                         ) : (
                           <>
@@ -237,7 +255,7 @@ export function OrderWizard({
                             <span className="flex items-center gap-1 rounded-pill bg-white/80 px-2 py-0.5 text-xs">
                               <Lock className="size-3" aria-hidden /> Fill set by SnoBite
                             </span>
-                            <span className="text-sm font-bold text-leaf-deep">{formatPaise(o.price.unitPricePaise)} / piece</span>
+                            <span className="text-sm font-bold text-leaf-deep">{formatPaise(priceFor(o, o.fillGrams, Math.max(draft.quantity, pc.minQty)).unitPricePaise)} / piece</span>
                           </>
                         )}
                       </button>
@@ -276,7 +294,7 @@ export function OrderWizard({
 
               <p className="mt-5 flex items-center justify-between rounded-pill border border-ink/10 bg-white px-5 py-3 text-sm">
                 Included label size
-                <span className="rounded-pill border border-leaf px-3 py-0.5 text-leaf-deep">White label {draftPouch.labelCode.replace("x", "×")} included</span>
+                <span className="rounded-pill border border-leaf px-3 py-0.5 text-leaf-deep">{displayName(draftPouch.labelCode)} label included</span>
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-4">
                 <div className="flex items-center rounded-pill border-2 border-ink bg-white">
@@ -304,14 +322,14 @@ export function OrderWizard({
                 </span>
               </div>
               <PrimaryButton className="mt-6" disabled={!!qtyError || !!fillError} onClick={() => setStep("label")}>
-                Continue to white label
+                Continue to your label
               </PrimaryButton>
             </section>
           ) : null}
 
           {step === "label" && draft && draftPouch ? (
             <section className="flex flex-col gap-5">
-              <h2 className="text-[27px] text-leaf">3. White label</h2>
+              <h2 className="text-[27px] text-leaf">3. Your label</h2>
               <label className="flex flex-col gap-1">
                 <span className="text-xs uppercase tracking-[1px] text-ink/70">Brand on the label (for the whole order)</span>
                 <input
@@ -328,7 +346,7 @@ export function OrderWizard({
               </label>
               <div className="leaf border border-mint bg-white p-5">
                 <h3 className="mb-1 text-[21px] text-ocean">
-                  {product(draft.productId).name} · {draftPouch.code.replace("x", "×")} · {draft.fillGrams} g · {formatCount(draft.quantity)} pcs
+                  {product(draft.productId).name} · {displayName(draftPouch.code)} · {draft.fillGrams} g · {formatCount(draft.quantity)} pcs
                 </h3>
                 <p className="mb-4 text-sm text-ink/70">Upload your label now, or later from the order page. Production starts once every label is approved.</p>
                 <ArtworkPicker
@@ -359,7 +377,7 @@ export function OrderWizard({
                 {priced.map((l, i) => (
                   <li key={i} className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-white px-4 py-3 text-sm">
                     <span>
-                      <b>{product(l.productId).name}</b> · {pouch(l.pouchId).code.replace("x", "×")} · {l.fillGrams} g × {formatCount(l.quantity)}
+                      <b>{product(l.productId).name}</b> · {displayName(pouch(l.pouchId).code)} · {l.fillGrams} g × {formatCount(l.quantity)}
                       <span className="block text-xs text-ink/60">{l.artwork ? `Label: ${l.artwork.name}` : "Label: upload later"}</span>
                     </span>
                     <span className="flex items-center gap-2">
@@ -490,7 +508,7 @@ export function OrderWizard({
                             {p.name}
                             <span className="block text-xs font-normal text-ink/60">{l.artwork ? l.artwork.name : "Label: upload later"}</span>
                           </td>
-                          <td className="px-4 py-2">{pc.code.replace("x", "×")}</td>
+                          <td className="px-4 py-2">{displayName(pc.code)}</td>
                           <td className="px-4 py-2">{l.fillGrams} g</td>
                           <td className="px-4 py-2">{formatCount(l.quantity)}</td>
                           <td className="px-4 py-2">{formatPaise(l.price.unitPricePaise)}</td>
@@ -570,8 +588,11 @@ export function OrderWizard({
             <div className="mt-3 border-b border-ink/10 pb-4 text-[15px]" aria-live="polite">
               <Row label={`${product(draft.productId).name} ${draft.fillGrams} g × ${formatPaise(draftPrice.ratePerKgPaise)}/kg`} value={formatPaise(draftPrice.fruitPaise)} />
               <Row label={`Pouch ${draftPouch.code}`} value={formatPaise(draftPrice.pouchRatePaise)} />
-              <Row label={`White label ${draftPouch.labelCode}`} value={formatPaise(draftPrice.labelRatePaise)} />
-              <Row label="Shipping" value={formatPaise(draftPrice.shippingRatePaise)} />
+              <Row label={`Your label ${draftPouch.labelCode}`} value={formatPaise(draftPrice.labelRatePaise)} />
+              <Row
+                label={shipping.state.trim() ? `Shipping to ${shipping.state.trim()}` : "Shipping"}
+                value={draftPrice.shippingRatePaise === 0 ? "Free" : formatPaise(draftPrice.shippingRatePaise)}
+              />
               <div className="mt-2 flex justify-between border-t border-ink/10 pt-2 font-bold">
                 <span>Total per piece</span>
                 <span className="text-leaf-deep" data-testid="piece-price">
@@ -632,12 +653,14 @@ function PartyField({
   onChange,
   disabled,
   optional,
+  list,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   disabled?: boolean;
   optional?: boolean;
+  list?: string;
 }) {
   return (
     <label className="flex flex-col gap-1">
@@ -648,6 +671,7 @@ function PartyField({
       <input
         value={value}
         disabled={disabled}
+        list={list}
         onChange={(e) => onChange(e.target.value)}
         className="min-h-[42px] rounded-field border-[1.5px] border-ink bg-white px-4 outline-none focus:shadow-focus disabled:border-ink/20 disabled:bg-ink/5 disabled:text-ink/70"
       />
@@ -668,11 +692,16 @@ function AddressFields({
 }) {
   return (
     <div className="flex flex-col gap-3" aria-label={`${prefix} address`} role="group">
+      <datalist id="indian-states">
+        {INDIAN_STATES.map((s) => (
+          <option key={s} value={s} />
+        ))}
+      </datalist>
       <PartyField label="Address" value={value.line1} onChange={(v) => onChange({ line1: v })} disabled={disabled} />
       <PartyField label="Address line 2" value={value.line2} onChange={(v) => onChange({ line2: v })} disabled={disabled} optional />
       <div className="grid gap-3 sm:grid-cols-3">
         <PartyField label="City" value={value.city} onChange={(v) => onChange({ city: v })} disabled={disabled} />
-        <PartyField label="State" value={value.state} onChange={(v) => onChange({ state: v })} disabled={disabled} />
+        <PartyField label="State" value={value.state} onChange={(v) => onChange({ state: v })} disabled={disabled} list="indian-states" />
         <PartyField label="Pincode" value={value.pincode} onChange={(v) => onChange({ pincode: v.replace(/\D/g, "").slice(0, 6) })} disabled={disabled} />
       </div>
     </div>

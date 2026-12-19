@@ -11,6 +11,7 @@ import { logStatus, nextOrderNumber, syncArtworkStatus } from "@/lib/orders";
 import { BillTo, ShipTo } from "@/lib/party";
 import { checkBulkKg, checkFillGrams, checkQuantity, lineTotal, orderTotals, pricePerPiece, type PieceBreakdown } from "@/lib/pricing";
 import { getSettings } from "@/lib/settings";
+import { shippingRateFor } from "@/lib/shipping";
 import { moveFile } from "@/lib/storage";
 import { customerCanUpload, type ArtworkState, type Status } from "@/lib/workflow";
 
@@ -76,7 +77,12 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     const fillErr = checkFillGrams(l.fillGrams, option.rule);
     if (fillErr) return { error: `${product.name} ${pouch.code}: ${fillErr}` };
     if (l.artwork && !l.artwork.key.startsWith(`tmp/${user.id}/`)) return { error: "Please upload the label again" };
-    const price = pricePerPiece({ ...option.price, fillGrams: l.fillGrams });
+    // Shipping per pouch follows the admin's rules for this pouch, quantity and destination.
+    const shippingRatePaise = shippingRateFor(
+      { pouchId: pouch.id, quantity: l.quantity, state: data.shipTo.state, standardRatePaise: option.price.shippingRatePaise },
+      catalog.shipping,
+    ).ratePaise;
+    const price = pricePerPiece({ ...option.price, fillGrams: l.fillGrams, shippingRatePaise });
     lines.push({ l, product, pouch, price, lineTotalPaise: lineTotal(price.unitPricePaise, l.quantity) });
   }
   const totals = orderTotals(lines.map((x) => ({ lineTotalPaise: x.lineTotalPaise, gstBps: x.product.gstBps })));

@@ -7,7 +7,7 @@ import { placeBulkOrder } from "@/app/portal/orders/actions";
 import { Snowflake } from "@/components/brand/snowflake";
 import { cn } from "@/lib/cn";
 import { formatCount, formatPaise } from "@/lib/format";
-import { pastelBg } from "@/lib/pastel";
+import { pastelStyle } from "@/lib/pastel";
 import { checkBulkKg, gstEstimate, lineTotal, orderTotals } from "@/lib/pricing";
 
 type Product = { id: string; name: string; pastel: string; gstBps: number; bulkRatePerKgPaise: number };
@@ -67,7 +67,8 @@ export function BulkOrderForm({
                       type="button"
                       onClick={() => add(p.id)}
                       aria-pressed={added}
-                      className={cn("leaf flex w-full flex-col items-center gap-2 p-5", pastelBg(p.pastel), added && "ring-2 ring-leaf")}
+                      className={cn("leaf flex w-full flex-col items-center gap-2 p-5", added && "ring-2 ring-leaf")}
+                      style={pastelStyle(p.pastel)}
                     >
                       <Snowflake className="size-10 text-leaf-deep/70" />
                       <span className="font-display text-xl text-ocean">{p.name}</span>

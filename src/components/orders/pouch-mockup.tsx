@@ -3,7 +3,7 @@
 import { FileText } from "lucide-react";
 import { useId } from "react";
 import { cn } from "@/lib/cn";
-import { pastelBg } from "@/lib/pastel";
+import { pastelStyle } from "@/lib/pastel";
 
 export type Placement = { x: number; y: number; scale: number };
 export const DEFAULT_PLACEMENT: Placement = { x: 0.5, y: 0.5, scale: 1 };
@@ -47,7 +47,7 @@ export function PouchMockup({
   const seal = H * 0.07;
 
   return (
-    <figure className={cn("leaf flex flex-col items-center gap-2 p-6", pastelBg(pastel), className)}>
+    <figure className={cn("leaf flex flex-col items-center gap-2 p-6", className)} style={pastelStyle(pastel)}>
       <svg viewBox={`-20 -20 ${W + 40} ${H + 40}`} className="h-auto max-h-[420px] w-full" role="img" aria-label={caption ?? "Pouch mockup"}>
         <defs>
           <linearGradient id={`foil-${uid}`} x1="0" x2="1">

@@ -1,7 +1,7 @@
-import { History } from "lucide-react";
+import { History, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, todayIST } from "@/components/ui/inputs";
-import { addRate } from "@/app/admin/masters/actions";
+import { addRate, deleteRate } from "@/app/admin/masters/actions";
 import { formatDay } from "@/lib/dates";
 import { formatPaise } from "@/lib/format";
 
@@ -9,7 +9,8 @@ type RateRow = { id: string; amount: number; effectiveFrom: Date };
 
 /**
  * Shows the rate in effect now, any scheduled one, the history, and a small
- * form to add a new dated rate.
+ * form to add a new dated rate. A rate typed wrongly can be removed from the
+ * history; orders keep their own copy of every rate, so none change.
  */
 export function RateEditor({
   kind,
@@ -58,16 +59,29 @@ export function RateEditor({
             Save
           </Button>
         </form>
-        {sorted.length > 1 ? (
+        {sorted.length > 0 ? (
           <div className="mt-2">
             <span className="flex items-center gap-1 text-xs uppercase tracking-[1px] text-ink/60">
               <History className="size-3" aria-hidden /> History
             </span>
             <ul className="text-xs text-ink/70">
               {sorted.slice(0, 8).map((r) => (
-                <li key={r.id}>
+                <li key={r.id} className="flex items-center gap-1">
                   {formatPaise(r.amount)}
                   {unit} from {formatDay(r.effectiveFrom)}
+                  <form action={deleteRate}>
+                    <input type="hidden" name="kind" value={kind} />
+                    <input type="hidden" name="rateId" value={r.id} />
+                    <input type="hidden" name="tab" value={tab} />
+                    <button
+                      type="submit"
+                      title="Remove this rate"
+                      aria-label={`Remove ${label} rate from ${formatDay(r.effectiveFrom)}`}
+                      className="grid size-5 place-items-center rounded-full text-danger hover:bg-strawberry"
+                    >
+                      <X className="size-3" aria-hidden />
+                    </button>
+                  </form>
                 </li>
               ))}
             </ul>

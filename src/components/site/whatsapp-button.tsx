@@ -1,7 +1,7 @@
 import { MessageCircle } from "lucide-react";
 import { whatsappLink } from "@/lib/links";
 
-export function WhatsAppButton({ text = "Hi! I'd like to know about SnoBite white label." }) {
+export function WhatsAppButton({ text = "Hi! I'd like to know about SnoBite custom label orders." }) {
   return (
     <a
       href={whatsappLink(text)}

@@ -58,7 +58,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/s
           <Label text="Email">
             <Input name="email" defaultValue={s.email} />
           </Label>
-          <span />
+          <Label text="Payment methods (comma separated)">
+            <Input name="paymentMethods" defaultValue={s.paymentMethods} required />
+          </Label>
           <Label text="Team alert emails (comma separated)" className="sm:col-span-2 lg:col-span-3">
             <Input name="teamAlertEmails" defaultValue={s.teamAlertEmails} />
           </Label>

@@ -1,14 +1,30 @@
-// Full class names so Tailwind can see them (no string-built classes).
-const BG: Record<string, string> = {
-  pineapple: "bg-pineapple",
-  mango: "bg-mango",
-  orange: "bg-orange",
-  strawberry: "bg-strawberry",
-  kiwi: "bg-kiwi",
-  apple: "bg-apple",
-  banana: "bg-banana",
+// Tile colours. Products store a "#rrggbb" value picked by the admin; products
+// made before that store one of these colour names.
+const NAMED: Record<string, string> = {
+  pineapple: "#fef4af",
+  mango: "#f2e18f",
+  orange: "#fed8a9",
+  strawberry: "#f9c6cf",
+  kiwi: "#ccdb9a",
+  apple: "#e8b4a6",
+  banana: "#e5ddb0",
 };
 
-export function pastelBg(name: string) {
-  return BG[name] ?? "bg-banana";
+export const DEFAULT_TILE_COLOR = NAMED.banana;
+
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** The colour as "#rrggbb", whatever form it was stored in. */
+export function pastelColor(value: string | null | undefined): string {
+  if (value && HEX.test(value)) return value.toLowerCase();
+  return (value && NAMED[value]) || DEFAULT_TILE_COLOR;
+}
+
+/** Inline style for a tile in a product's colour. */
+export function pastelStyle(value: string | null | undefined) {
+  return { backgroundColor: pastelColor(value) };
+}
+
+export function isHexColor(value: string) {
+  return HEX.test(value);
 }
