@@ -1,20 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { X } from "lucide-react";
+import { Pencil, X } from "lucide-react";
 import { AddressForm } from "@/components/customers/address-form";
 import { CustomerFields } from "@/components/customers/customer-form";
-import { Button } from "@/components/ui/button";
-import { Flash } from "@/components/ui/flash";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { DateInput } from "@/components/ui/date-input";
 import { Input, Label, Select, todayIST } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
+import { TabLinks } from "@/components/ui/tabs";
 import { StatusPill } from "@/components/orders/status-pill";
 import { Table, Td, Th } from "@/components/ui/table";
 import { getCurrentUser } from "@/lib/auth";
-import { formatDay } from "@/lib/dates";
+import { formatDay, formatShortDay } from "@/lib/dates";
 import { db } from "@/lib/db";
-import { formatPaise } from "@/lib/format";
+import { formatPaise, formatRupees } from "@/lib/format";
 import {
   addBrand,
   addSpecialRate,
@@ -29,6 +30,15 @@ import {
 
 export const metadata: Metadata = { title: "Customer" };
 
+const TABS = [
+  { key: "overview", label: "Overview" },
+  { key: "details", label: "Details" },
+  { key: "access", label: "Brands & logins" },
+  { key: "addresses", label: "Addresses" },
+  { key: "rates", label: "Special rates" },
+] as const;
+type TabKey = (typeof TABS)[number]["key"];
+
 export default async function CustomerPage({ params, searchParams }: PageProps<"/admin/customers/[id]">) {
   const [{ id }, sp, me] = await Promise.all([params, searchParams, getCurrentUser()]);
   const isAdmin = me?.role === "ADMIN";
@@ -40,7 +50,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         addresses: { orderBy: { createdAt: "asc" } },
         users: { orderBy: { createdAt: "asc" } },
         specialRates: { include: { product: true }, orderBy: { effectiveFrom: "desc" } },
-        orders: { orderBy: { placedAt: "desc" }, take: 20 },
+        orders: { orderBy: { placedAt: "desc" }, include: { payments: { select: { amountPaise: true } } } },
         paymentTerm: true,
       },
     }),
@@ -49,6 +59,13 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   ]);
   if (!c) notFound();
   const now = new Date();
+  const tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as TabKey) : "overview";
+  const live = c.orders.filter((o) => o.status !== "CANCELLED");
+  const dueOf = (o: (typeof c.orders)[number]) => (o.status === "CANCELLED" ? 0 : Math.max(0, o.totalPaise - o.payments.reduce((s, p) => s + p.amountPaise, 0)));
+  const totalValue = live.reduce((s, o) => s + o.totalPaise, 0);
+  const totalDue = live.reduce((s, o) => s + dueOf(o), 0);
+  const lastOrder = c.orders[0]?.placedAt;
+  const tabField = <input type="hidden" name="tab" value={tab} />;
 
   return (
     <div className="flex flex-col gap-6">
@@ -56,11 +73,109 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         ← All customers
       </Link>
       <PageHeader title={c.companyName} subtitle={`${c.paymentTerm?.name ?? "Default payment term"}${c.active ? "" : " · inactive"}`} />
-      <Flash ok={sp.ok} error={sp.error} />
-
+      <section aria-label="Summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[
+          { label: "Orders", value: String(live.length), tone: "bg-pineapple" },
+          { label: "Total value", value: formatRupees(totalValue), tone: "bg-kiwi" },
+          { label: "Amount due", value: formatRupees(totalDue), tone: totalDue ? "bg-strawberry" : "bg-mint" },
+          { label: "Last order", value: lastOrder ? formatShortDay(lastOrder) : "None yet", tone: "bg-orange" },
+        ].map((t) => (
+          <div key={t.label} className={`leaf flex flex-col gap-1 px-5 py-4 ${t.tone}`}>
+            <span className="text-xs uppercase tracking-[1.3px] text-ink/80">{t.label}</span>
+            <span className="font-display text-[24px] leading-tight">{t.value}</span>
+          </div>
+        ))}
+      </section>
+      <TabLinks tabs={TABS.map((t) => ({ ...t, href: `/admin/customers/${c.id}${t.key === "overview" ? "" : `?tab=${t.key}`}` }))} active={tab} />
+      {tab === "overview" ? (
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <LeafCard tone="white">
+            <CardTitle>Orders{c.orders.length > 20 ? " (latest 20)" : ""}</CardTitle>
+            {c.orders.length ? (
+              <Table className="mt-3">
+                <thead>
+                  <tr>
+                    <Th>Order</Th>
+                    <Th>Placed</Th>
+                    <Th className="text-right">Total</Th>
+                    <Th className="text-right">Due</Th>
+                    <Th>Status</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {c.orders.slice(0, 20).map((o) => (
+                    <tr key={o.id}>
+                      <Td>
+                        <Link href={`/admin/orders/${o.id}`} className="whitespace-nowrap text-ocean no-underline hover:underline">
+                          {o.number}
+                        </Link>
+                      </Td>
+                      <Td className="whitespace-nowrap">{formatShortDay(o.placedAt)}</Td>
+                      <Td className="whitespace-nowrap text-right">{formatRupees(o.totalPaise)}</Td>
+                      <Td className={`whitespace-nowrap text-right ${dueOf(o) ? "font-bold" : "text-ink/50"}`}>{dueOf(o) ? formatRupees(dueOf(o)) : "–"}</Td>
+                      <Td>
+                        <StatusPill status={o.status} />
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            ) : (
+              <p className="mt-2 text-sm text-ink/70">No orders yet.</p>
+            )}
+          </LeafCard>
+          <LeafCard tone="mint">
+            <div className="flex items-start justify-between gap-3">
+              <CardTitle>Contact and terms</CardTitle>
+              <ButtonLink href={`/admin/customers/${c.id}?tab=details`} size="sm" variant="outline">
+                <Pencil className="size-3" aria-hidden /> Edit
+              </ButtonLink>
+            </div>
+            <dl className="mt-3 grid gap-x-6 gap-y-2 text-[15px] sm:grid-cols-[auto_1fr]">
+              <dt className="text-ink/60">Contact</dt>
+              <dd>{c.contactName ?? "–"}</dd>
+              <dt className="text-ink/60">Email</dt>
+              <dd className="break-all">{c.email ?? "–"}</dd>
+              <dt className="text-ink/60">Phone</dt>
+              <dd>
+                {c.phone ?? "–"}
+                {c.phone && c.whatsappOptIn ? <span className="ml-2 text-xs text-leaf-deep">WhatsApp alerts on</span> : null}
+              </dd>
+              <dt className="text-ink/60">GSTIN</dt>
+              <dd>{c.gstin ?? "–"}</dd>
+              <dt className="text-ink/60">Type</dt>
+              <dd>{c.type === "BULK" ? "Bulk" : "White label"}</dd>
+              <dt className="text-ink/60">Payment term</dt>
+              <dd>{c.paymentTerm?.name ?? "Default"}</dd>
+              {c.creditLimitPaise != null ? (
+                <>
+                  <dt className="text-ink/60">Credit limit</dt>
+                  <dd>{formatRupees(c.creditLimitPaise)}</dd>
+                </>
+              ) : null}
+              <dt className="text-ink/60">Brands</dt>
+              <dd>{c.brands.length ? c.brands.map((b) => b.name).join(", ") : "–"}</dd>
+              <dt className="text-ink/60">Logins</dt>
+              <dd>
+                {c.users.length ? (
+                  c.users.length
+                ) : (
+                  <Link href={`/admin/customers/${c.id}?tab=access`} className="text-danger">
+                    None yet. Create one
+                  </Link>
+                )}
+              </dd>
+            </dl>
+            {c.notes ? <p className="mt-3 rounded-field bg-white p-3 text-sm">{c.notes}</p> : null}
+          </LeafCard>
+        </div>
+      ) : null}
+      {tab === "details" ? (
+        <>
       <LeafCard tone="white">
         <CardTitle>Business details</CardTitle>
         <form action={updateCustomer} className="mt-4 flex flex-col gap-4">
+          {tabField}
           <input type="hidden" name="id" value={c.id} />
           <CustomerFields terms={terms} v={c} />
           <label className="flex items-center gap-2 text-sm">
@@ -71,7 +186,10 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           </Button>
         </form>
       </LeafCard>
-
+        </>
+      ) : null}
+      {tab === "access" ? (
+        <>
       <div className="grid gap-6 xl:grid-cols-2">
         <LeafCard tone="mint">
           <CardTitle>Brands</CardTitle>
@@ -80,6 +198,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               <li key={b.id} className="flex items-center gap-1 rounded-pill bg-white px-3 py-1 text-sm">
                 {b.name}
                 <form action={removeBrand}>
+                  {tabField}
                   <input type="hidden" name="id" value={b.id} />
                   <input type="hidden" name="customerId" value={c.id} />
                   <button type="submit" aria-label={`Remove ${b.name}`} className="grid size-5 place-items-center rounded-full hover:bg-mint">
@@ -91,6 +210,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             {c.brands.length === 0 ? <li className="text-sm text-ink/70">No brands yet. Partners can also type one when ordering.</li> : null}
           </ul>
           <form action={addBrand} className="mt-4 flex gap-2">
+            {tabField}
             <input type="hidden" name="customerId" value={c.id} />
             <Input name="name" placeholder="Brand name" aria-label="Brand name" required />
             <Button type="submit" size="sm">
@@ -113,6 +233,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                 {isAdmin ? (
                   <span className="flex flex-wrap items-center gap-2">
                     <form action={setLoginActive}>
+                      {tabField}
                       <input type="hidden" name="id" value={u.id} />
                       <input type="hidden" name="customerId" value={c.id} />
                       <input type="hidden" name="active" value={String(!u.active)} />
@@ -123,6 +244,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                     <details>
                       <summary className="cursor-pointer text-sm text-ocean">New password</summary>
                       <form action={resetPassword} className="mt-2 flex gap-2">
+                        {tabField}
                         <input type="hidden" name="id" value={u.id} />
                         <input type="hidden" name="customerId" value={c.id} />
                         <Input name="password" type="text" minLength={10} placeholder="10+ characters" aria-label="New password" required />
@@ -138,6 +260,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           </ul>
           {isAdmin ? (
             <form action={createLogin} className="mt-4 grid gap-2 sm:grid-cols-2">
+              {tabField}
               <input type="hidden" name="customerId" value={c.id} />
               <Input name="name" placeholder="Name" aria-label="Name" required />
               <Input name="email" type="email" placeholder="Email" aria-label="Email" required />
@@ -149,7 +272,10 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           ) : null}
         </LeafCard>
       </div>
-
+        </>
+      ) : null}
+      {tab === "addresses" ? (
+        <>
       <LeafCard tone="white">
         <CardTitle>Delivery addresses</CardTitle>
         <ul className="mt-3 grid gap-3 md:grid-cols-2">
@@ -165,6 +291,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                 {a.phone ? <span className="block text-ink/70">{a.phone}</span> : null}
               </span>
               <form action={removeAddress}>
+                {tabField}
                 <input type="hidden" name="id" value={a.id} />
                 <input type="hidden" name="customerId" value={c.id} />
                 <button type="submit" aria-label="Remove address" className="grid size-7 place-items-center rounded-full hover:bg-mint">
@@ -174,9 +301,12 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             </li>
           ))}
         </ul>
-        <AddressForm customerId={c.id} />
+        <AddressForm customerId={c.id} tab={tab} />
       </LeafCard>
-
+        </>
+      ) : null}
+      {tab === "rates" ? (
+        <>
       <LeafCard tone="white">
         <CardTitle>Special rates</CardTitle>
         <p className="mt-1 text-sm text-ink/70">A special rate per kg replaces the standard rate for this customer while it is in date.</p>
@@ -203,6 +333,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                     <Td>
                       {isAdmin && (!r.effectiveTo || r.effectiveTo > now) ? (
                         <form action={endSpecialRate}>
+                          {tabField}
                           <input type="hidden" name="id" value={r.id} />
                           <input type="hidden" name="customerId" value={c.id} />
                           <Button type="submit" size="sm" variant="ghost">
@@ -219,6 +350,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         ) : null}
         {isAdmin ? (
           <form action={addSpecialRate} className="mt-4 flex flex-wrap items-end gap-2">
+            {tabField}
             <input type="hidden" name="customerId" value={c.id} />
             <Label text="Product">
               <Select name="productId">
@@ -233,10 +365,10 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               <Input name="ratePerKg" inputMode="decimal" className="w-28" required />
             </Label>
             <Label text="From">
-              <Input type="date" name="effectiveFrom" defaultValue={todayIST()} required />
+              <DateInput name="effectiveFrom" defaultValue={todayIST()} required />
             </Label>
             <Label text="Until (optional)">
-              <Input type="date" name="effectiveTo" />
+              <DateInput name="effectiveTo" />
             </Label>
             <Button type="submit" size="sm">
               Add special rate
@@ -244,40 +376,13 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           </form>
         ) : null}
       </LeafCard>
+        </>
+      ) : null}
 
-      <LeafCard tone="white">
-        <CardTitle>Orders</CardTitle>
-        {c.orders.length ? (
-          <Table className="mt-3">
-            <thead>
-              <tr>
-                <Th>Order</Th>
-                <Th>Placed</Th>
-                <Th>Total</Th>
-                <Th>Status</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {c.orders.map((o) => (
-                <tr key={o.id}>
-                  <Td>
-                    <Link href={`/admin/orders/${o.id}`} className="text-ocean no-underline hover:underline">
-                      {o.number}
-                    </Link>
-                  </Td>
-                  <Td>{formatDay(o.placedAt)}</Td>
-                  <Td>{formatPaise(o.totalPaise)}</Td>
-                  <Td>
-                    <StatusPill status={o.status} />
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        ) : (
-          <p className="mt-2 text-sm text-ink/70">No orders yet.</p>
-        )}
-      </LeafCard>
+
+
+
+
     </div>
   );
 }

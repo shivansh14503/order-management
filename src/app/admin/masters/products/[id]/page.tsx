@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Flash } from "@/components/ui/flash";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -15,9 +14,9 @@ import { deleteProduct, saveProduct, saveProductFills } from "../../actions";
 
 export const metadata: Metadata = { title: "Product" };
 
-export default async function ProductPage({ params, searchParams }: PageProps<"/admin/masters/products/[id]">) {
+export default async function ProductPage({ params }: PageProps<"/admin/masters/products/[id]">) {
   await requirePageRole("ADMIN");
-  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const { id } = await params;
   const [p, pouches, used] = await Promise.all([
     db.product.findUnique({ where: { id }, include: { fills: true } }),
     db.pouch.findMany({ orderBy: [{ sortOrder: "asc" }, { code: "asc" }] }),
@@ -31,7 +30,6 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
       <Link href="/admin/masters?tab=products" className="-mt-4 w-fit text-sm text-ocean">
         ← All products
       </Link>
-      <Flash ok={sp.ok} error={sp.error} />
 
       <LeafCard tone="white">
         <CardTitle>Details</CardTitle>

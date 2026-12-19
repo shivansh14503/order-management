@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { AdminToast } from "@/components/admin/toast";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { UserMenu } from "@/components/admin/user-menu";
 import { Wordmark } from "@/components/brand/wordmark";
@@ -39,6 +41,9 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           ))}
         </nav>
         <main className="flex-1 px-6 py-8 lg:px-10">{children}</main>
+        <Suspense>
+          <AdminToast />
+        </Suspense>
       </div>
     </div>
   );

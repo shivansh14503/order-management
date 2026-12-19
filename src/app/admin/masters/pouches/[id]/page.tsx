@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PouchShapeFields } from "@/components/masters/pouch-form";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Flash } from "@/components/ui/flash";
+import { DateInput } from "@/components/ui/date-input";
 import { Input, Label, Select, todayIST } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -14,9 +14,9 @@ import { deletePouch, savePouch } from "../../actions";
 
 export const metadata: Metadata = { title: "Pouch" };
 
-export default async function PouchPage({ params, searchParams }: PageProps<"/admin/masters/pouches/[id]">) {
+export default async function PouchPage({ params }: PageProps<"/admin/masters/pouches/[id]">) {
   await requirePageRole("ADMIN");
-  const [{ id }, sp] = await Promise.all([params, searchParams]);
+  const { id } = await params;
   const isNew = id === "new";
   const [pouch, labels, used] = await Promise.all([
     isNew ? null : db.pouch.findUnique({ where: { id } }),
@@ -31,7 +31,6 @@ export default async function PouchPage({ params, searchParams }: PageProps<"/ad
       <Link href="/admin/masters?tab=pouches" className="-mt-4 w-fit text-sm text-ocean">
         ← All pouches
       </Link>
-      <Flash ok={sp.ok} error={sp.error} />
       {labels.length === 0 ? (
         <LeafCard tone="orange">
           Every pouch needs a label size.{" "}
@@ -74,7 +73,7 @@ export default async function PouchPage({ params, searchParams }: PageProps<"/ad
                 <Input name="shippingRate" inputMode="decimal" className="w-32" required />
               </Label>
               <Label text="Rates start">
-                <Input type="date" name="effectiveFrom" defaultValue={todayIST()} required />
+                <DateInput name="effectiveFrom" defaultValue={todayIST()} required />
               </Label>
             </div>
           </LeafCard>

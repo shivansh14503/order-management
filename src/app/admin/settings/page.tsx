@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { createLogin, resetPassword, setLoginActive } from "@/app/admin/customers/actions";
 import { Button } from "@/components/ui/button";
-import { Flash } from "@/components/ui/flash";
 import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -13,10 +12,9 @@ import { saveCompany } from "./actions";
 
 export const metadata: Metadata = { title: "Settings" };
 
-export default async function SettingsPage({ searchParams }: PageProps<"/admin/settings">) {
+export default async function SettingsPage() {
   const me = await requirePageRole("ADMIN");
-  const [sp, s, team] = await Promise.all([
-    searchParams,
+  const [s, team] = await Promise.all([
     getSettings(),
     db.user.findMany({ where: { role: { in: ["ADMIN", "STAFF"] } }, orderBy: { createdAt: "asc" } }),
   ]);
@@ -24,7 +22,6 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/s
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Settings" />
-      <Flash ok={sp.ok} error={sp.error} />
       <LeafCard tone="white">
         <CardTitle>Company</CardTitle>
         <form action={saveCompany} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

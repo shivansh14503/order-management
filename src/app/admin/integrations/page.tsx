@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Mail, MessageCircle, ReceiptIndianRupee } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Flash } from "@/components/ui/flash";
 import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -31,7 +30,6 @@ export default async function IntegrationsPage({ searchParams }: PageProps<"/adm
     <div className="flex flex-col gap-6">
       <PageHeader title="Integrations" subtitle="Alerts only go out on channels that are switched on. Everything is logged either way." />
       <TabLinks tabs={TABS.map((t) => ({ ...t, href: `/admin/integrations?tab=${t.key}` }))} active={tab} />
-      <Flash ok={sp.ok} error={sp.error} />
       {tab === "channels" ? <Channels /> : tab === "templates" ? <Templates /> : <Log />}
     </div>
   );

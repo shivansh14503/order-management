@@ -11,7 +11,8 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { getCurrentUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { formatDay, greetingFor } from "@/lib/dates";
-import { formatCount, formatPaise } from "@/lib/format";
+import { formatCount, formatRupees } from "@/lib/format";
+import { getSettings } from "@/lib/settings";
 import { dashboardData } from "@/lib/metrics";
 import { itemsSummary } from "@/lib/order-view";
 import { STATUSES, STATUS_LABEL, type Status } from "@/lib/workflow";
@@ -23,17 +24,20 @@ const ACTION_TONE = { review: "bg-orange", payment: "bg-strawberry", dispatch: "
 export default async function AdminDashboard() {
   const user = (await getCurrentUser())!;
   const now = new Date();
-  const d = await dashboardData();
-  const firstName = user.name.split(" ")[0];
+  const [d, settings] = await Promise.all([dashboardData(), getSettings()]);
+  // "SnoBite Admin" should not be greeted as "SnoBite": use the whole name when
+  // the first word is just the company name.
+  const firstWord = user.name.trim().split(/\s+/)[0] ?? "";
+  const greetName = firstWord.toLowerCase() === settings.companyName.trim().toLowerCase() ? user.name : firstWord;
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title={`${greetingFor(now)}, ${firstName}`} subtitle={formatDay(now)} actions={<ButtonLink href="/admin/orders?view=board">Order board</ButtonLink>} />
+      <PageHeader title={`${greetingFor(now)}, ${greetName}`} subtitle={formatDay(now)} actions={<ButtonLink href="/admin/orders?view=board">Order board</ButtonLink>} />
 
       <section aria-label="Key numbers" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <KpiTile tone="pineapple" label="Orders this month" value={d.monthCount} icon={<ShoppingCart />} />
         <KpiTile tone="orange" label="Artwork waiting for review" value={d.reviewCount} note={d.reviewCount ? "Needs attention" : "Nothing waiting"} icon={<Palette />} />
-        <KpiTile tone="strawberry" label="Payments due" value={formatPaise(d.duePaise)} note={`${d.dueAccounts} account${d.dueAccounts === 1 ? "" : "s"}`} icon={<Wallet />} />
+        <KpiTile tone="strawberry" label="Payments due" value={formatRupees(d.duePaise)} note={`${d.dueAccounts} account${d.dueAccounts === 1 ? "" : "s"}`} icon={<Wallet />} />
         <KpiTile tone="kiwi" label="Pouches shipped" value={formatCount(d.shippedPouches)} note="This month" icon={<Truck />} />
       </section>
 
@@ -75,14 +79,14 @@ export default async function AdminDashboard() {
                 <tbody>
                   {d.recent.map((o) => (
                     <tr key={o.id}>
-                      <Td>
+                      <Td className="whitespace-nowrap">
                         <Link href={`/admin/orders/${o.id}`} className="text-ocean no-underline hover:underline">
                           {o.number}
                         </Link>
                       </Td>
                       <Td>{o.customer.companyName}</Td>
                       <Td>{itemsSummary(o.items)}</Td>
-                      <Td>{formatPaise(o.totalPaise)}</Td>
+                      <Td className="whitespace-nowrap">{formatRupees(o.totalPaise)}</Td>
                       <Td>
                         <StatusPill status={o.status as Status} />
                       </Td>
@@ -132,7 +136,7 @@ export default async function AdminDashboard() {
                         {p.name}
                       </Link>
                     </span>
-                    <b className="text-leaf-deep">{formatPaise(p.totalPaise)}</b>
+                    <b className="text-leaf-deep">{formatRupees(p.totalPaise)}</b>
                   </li>
                 ))}
               </ol>

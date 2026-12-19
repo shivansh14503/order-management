@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { Input, Label } from "@/components/ui/inputs";
+import { DateInput } from "@/components/ui/date-input";
+import { Label } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th } from "@/components/ui/table";
 import { db } from "@/lib/db";
-import { formatCount, formatPaise } from "@/lib/format";
+import { formatCount, formatRupees } from "@/lib/format";
 import { monthStartIST } from "@/lib/metrics";
 import { STATUS_LABEL, type Status } from "@/lib/workflow";
 
@@ -70,10 +71,10 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
       <PageHeader title="Reports" subtitle="Amounts are before GST." />
       <form className="flex flex-wrap items-end gap-3">
         <Label text="From">
-          <Input type="date" name="from" defaultValue={fromStr} />
+          <DateInput name="from" defaultValue={fromStr} />
         </Label>
         <Label text="To">
-          <Input type="date" name="to" defaultValue={toStr} />
+          <DateInput name="to" defaultValue={toStr} />
         </Label>
         <Button type="submit" size="sm" variant="outline">
           Show
@@ -83,7 +84,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
       <div className="grid gap-6 xl:grid-cols-2">
         <LeafCard tone="white">
           <CardTitle>Sales by partner</CardTitle>
-          <p className="text-sm text-ink/70">Total {formatPaise(totalSales)}</p>
+          <p className="text-sm text-ink/70">Total {formatRupees(totalSales)}</p>
           <Table className="mt-3">
             <thead>
               <tr>
@@ -103,7 +104,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
                       </Link>
                     </Td>
                     <Td className="text-right">{c.pcs ? formatCount(c.pcs) : "–"}</Td>
-                    <Td className="text-right">{formatPaise(c.paise)}</Td>
+                    <Td className="text-right">{formatRupees(c.paise)}</Td>
                   </tr>
                 ))}
             </tbody>
@@ -128,7 +129,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
                     <Td>{k}</Td>
                     <Td className="text-right">{p.pcs ? formatCount(p.pcs) : "–"}</Td>
                     <Td className="text-right">{p.kg.toFixed(1)} kg</Td>
-                    <Td className="text-right">{formatPaise(p.paise)}</Td>
+                    <Td className="text-right">{formatRupees(p.paise)}</Td>
                   </tr>
                 ))}
             </tbody>
@@ -187,7 +188,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
                 <Td>{o.customer.companyName}</Td>
                 <Td>{o.termName}</Td>
                 <Td>{STATUS_LABEL[o.status as Status]}</Td>
-                <Td className="text-right font-bold">{formatPaise(o.due)}</Td>
+                <Td className="text-right font-bold">{formatRupees(o.due)}</Td>
               </tr>
             ))}
           </tbody>
