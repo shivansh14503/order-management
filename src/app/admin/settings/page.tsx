@@ -81,7 +81,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/admin/s
         <p className="mt-1 text-sm">Admins can change masters, integrations and settings. Staff handle orders, artwork, payments and dispatch.</p>
         <ul className="mt-4 flex flex-col gap-3">
           {team.map((u) => (
-            <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[20px] bg-white px-4 py-3">
+            <li key={u.id} className="flex flex-wrap items-center justify-between gap-2 rounded-field bg-white px-4 py-3">
               <span>
                 <b>{u.name}</b> <span className="text-sm text-ink/70">{u.email}</span>
                 <span className="block text-xs text-ink/60">

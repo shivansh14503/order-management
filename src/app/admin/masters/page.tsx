@@ -180,7 +180,7 @@ async function ProductsTab() {
             <Input name="gstPct" defaultValue="5" className="w-20" required />
           </Label>
           <Label text="Colour">
-            <input type="color" name="pastel" defaultValue={DEFAULT_TILE_COLOR} className="h-10 w-16 cursor-pointer rounded-field border-[1.5px] border-ink/70 bg-white p-1" />
+            <input type="color" name="pastel" defaultValue={DEFAULT_TILE_COLOR} className="h-10 w-16 cursor-pointer rounded-field border border-ink bg-white p-1" />
           </Label>
           <input type="hidden" name="active" value="on" />
           <Button type="submit">Add product</Button>
@@ -465,7 +465,7 @@ async function ShippingTab() {
           ))}
           {rules.length === 0 ? <p className="py-3 text-sm text-ink/60">No rules yet. Every order uses the standard rate.</p> : null}
         </div>
-        <div className="mt-4 rounded-[20px] bg-mint-soft p-4">
+        <div className="mt-4 rounded-field bg-mint-soft p-4">
           <p className="mb-2 text-sm font-bold">Add a rule</p>
           {ruleForm()}
         </div>
@@ -476,7 +476,7 @@ async function ShippingTab() {
         <p className="mt-1 text-sm">Group states that share a shipping rate, then use the group in a rule. The state comes from the order&apos;s shipping address.</p>
         <div className="mt-4 flex flex-col gap-3">
           {zones.map((z) => (
-            <details key={z.id} className="rounded-[20px] bg-white p-4">
+            <details key={z.id} className="rounded-field bg-white p-4">
               <summary className="cursor-pointer">
                 <b>{z.name}</b> <span className="text-sm text-ink/70">· {z.states.join(", ")}</span>
               </summary>
@@ -486,7 +486,7 @@ async function ShippingTab() {
               </div>
             </details>
           ))}
-          <details className="rounded-[20px] bg-white p-4" open={zones.length === 0}>
+          <details className="rounded-field bg-white p-4" open={zones.length === 0}>
             <summary className="cursor-pointer text-ocean">Add a destination group</summary>
             <div className="mt-3">{zoneForm()}</div>
           </details>
@@ -638,7 +638,7 @@ async function PriceCheck() {
       <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {catalog.products.flatMap((prod) =>
           prod.options.map((o) => (
-            <div key={`${prod.id}-${o.pouchId}`} className="rounded-[18px] bg-white/80 p-4">
+            <div key={`${prod.id}-${o.pouchId}`} className="rounded-field bg-white/80 p-4">
               <p className="text-ocean">
                 {prod.name} · {displayName(pouchCode.get(o.pouchId) ?? "")}
               </p>

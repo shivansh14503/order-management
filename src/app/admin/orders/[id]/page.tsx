@@ -42,7 +42,7 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
         ← All orders
       </Link>
       <div className="flex flex-wrap items-center gap-4">
-        <h1 className="text-[32px] text-leaf">{order.number}</h1>
+        <h1 className="text-[27px] text-leaf">{order.number}</h1>
         <StatusPill status={order.status} className="text-sm" />
       </div>
       <p className="-mt-4 text-sm text-ink/70">
@@ -115,7 +115,7 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
               <LatestArtwork art={latest} pouch={item.pouch} pastel={item.pastel} caption={latest ? `Version ${latest.version} · ${latest.fileName}` : caption} />
               <div className="flex flex-col gap-4">
                 {latest?.status === "PENDING" ? (
-                  <form action={reviewArtwork} className="flex flex-col gap-3 rounded-[24px] bg-mint-soft p-4">
+                  <form action={reviewArtwork} className="flex flex-col gap-3 rounded-field bg-mint-soft p-4">
                     <input type="hidden" name="artworkId" value={latest.id} />
                     <p className="font-display text-lg text-ocean">Review version {latest.version}</p>
                     <a href={`/api/files/${latest.fileKey}`} target="_blank" rel="noreferrer" className="text-sm text-ocean underline">
@@ -207,7 +207,7 @@ export default async function AdminOrderPage({ params, searchParams }: PageProps
               <BillTo value={order.billTo} />
             </div>
           ) : null}
-          {order.notes ? <p className="mt-3 rounded-[18px] bg-mint-soft p-3 text-sm">Partner note: {order.notes}</p> : null}
+          {order.notes ? <p className="mt-3 rounded-field bg-mint-soft p-3 text-sm">Partner note: {order.notes}</p> : null}
           {order.dispatch ? (
             <p className="mt-3 text-sm">
               {order.dispatch.courier}

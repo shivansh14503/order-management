@@ -220,7 +220,7 @@ export function ArtworkHistory({ artworks }: { artworks: ArtworkRow[] }) {
   return (
     <ol className="flex flex-col gap-3">
       {artworks.map((a) => (
-        <li key={a.id} className="rounded-[18px] bg-mint-soft p-3 text-sm">
+        <li key={a.id} className="rounded-field bg-mint-soft p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
               <b>Version {a.version}</b> ·{" "}

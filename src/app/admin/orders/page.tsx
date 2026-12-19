@@ -51,7 +51,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
       />
       <form className="flex flex-wrap items-center gap-2" action="/admin/orders">
         <input type="hidden" name="view" value={view} />
-        <input name="q" defaultValue={q} placeholder="Search order number, partner or brand" className="min-h-[40px] w-80 rounded-field border-[1.5px] border-ink/50 bg-white px-4 outline-none focus:shadow-focus" />
+        <input name="q" defaultValue={q} placeholder="Search order number, partner or brand" className="min-h-[45px] w-80 rounded-field border border-ink bg-white px-4 outline-none focus:shadow-focus" />
       </form>
       {view === "table" ? (
         <>
@@ -120,7 +120,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
                   {STATUS_LABEL[s]} <span className="rounded-full bg-white px-2 font-sans text-sm text-ink">{col.length}</span>
                 </h2>
                 {col.map((o) => (
-                  <Link key={o.id} href={`/admin/orders/${o.id}`} className="rounded-[18px] bg-white p-3 text-sm no-underline shadow-sm hover:-translate-y-0.5 transition-transform">
+                  <Link key={o.id} href={`/admin/orders/${o.id}`} className="rounded-field bg-white p-3 text-sm no-underline shadow-sm hover:-translate-y-0.5 transition-transform">
                     <b className="text-ocean">{o.number}</b>
                     <span className="block">{o.customer.companyName}</span>
                     <span className="block text-xs text-ink/60">{itemsSummary(o.items)}</span>

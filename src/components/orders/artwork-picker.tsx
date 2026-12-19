@@ -77,7 +77,7 @@ export function ArtworkPicker({
       />
       <div className="flex flex-col gap-4">
         <div
-          className="flex flex-col items-center gap-3 rounded-[24px] border-2 border-dashed border-ocean/50 bg-white p-6 text-center"
+          className="flex flex-col items-center gap-3 rounded-field border-2 border-dashed border-ocean/50 bg-white p-6 text-center"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault();
@@ -112,7 +112,7 @@ export function ArtworkPicker({
             </p>
           ) : null}
         </div>
-        <div className="rounded-[18px] bg-mint-soft p-4 text-sm">
+        <div className="rounded-field bg-mint-soft p-4 text-sm">
           <p className="font-bold">Label spec</p>
           <ul className="mt-1 list-disc pl-5 text-ink/80">
             <li>

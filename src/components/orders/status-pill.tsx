@@ -7,7 +7,7 @@ const TONE: Record<Status, string> = {
   CHANGES_REQUESTED: "bg-strawberry text-ink",
   APPROVED: "bg-mint text-leaf-deep",
   IN_PRODUCTION: "bg-ocean text-white",
-  PACKED: "bg-[#dbeaf5] text-ocean-deep",
+  PACKED: "bg-ocean/15 text-ocean-deep",
   DISPATCHED: "border border-ocean bg-white text-ocean",
   DELIVERED: "bg-leaf-deep text-white",
   CANCELLED: "bg-ink/10 text-ink/70",

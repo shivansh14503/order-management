@@ -48,7 +48,7 @@ export default async function ProductPage({ params, searchParams }: PageProps<"/
               <Input name="gstPct" defaultValue={String(p.gstBps / 100)} className="w-20" required />
             </Label>
             <Label text="Tile colour">
-              <input type="color" name="pastel" defaultValue={pastelColor(p.pastel)} className="h-10 w-16 cursor-pointer rounded-field border-[1.5px] border-ink/70 bg-white p-1" />
+              <input type="color" name="pastel" defaultValue={pastelColor(p.pastel)} className="h-10 w-16 cursor-pointer rounded-field border border-ink bg-white p-1" />
             </Label>
             <Label text="Position in lists">
               <Input name="sortOrder" inputMode="numeric" defaultValue={String(p.sortOrder)} className="w-24" />

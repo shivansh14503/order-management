@@ -27,8 +27,8 @@ export default async function NewOrderPage() {
 
   if (customer.type === "BULK") {
     return (
-      <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-10 lg:px-10">
-        <h1 className="text-[36px] text-leaf">New Bulk Order</h1>
+      <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-[15px] py-10 md:px-[50px]">
+        <h1 className="text-[27px] text-leaf">New Bulk Order</h1>
         <BulkOrderForm
           products={catalog.products.flatMap((p) => (p.bulkRatePerKgPaise != null ? [{ ...p, bulkRatePerKgPaise: p.bulkRatePerKgPaise }] : []))}
           addresses={customer.addresses}
@@ -41,8 +41,8 @@ export default async function NewOrderPage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-10 lg:px-10">
-      <h1 className="text-[36px] text-leaf">Create Your Order</h1>
+    <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-[15px] py-10 md:px-[50px]">
+      <h1 className="text-[27px] text-leaf">Create Your Order</h1>
       <OrderWizard
         catalog={catalog}
         brands={customer.brands.map((b) => b.name)}
