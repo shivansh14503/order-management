@@ -14,7 +14,7 @@ export function StoreHeader({ right }: { right?: ReactNode }) {
               {l.label}
             </a>
           ))}
-          <span className="text-[17px] text-ocean underline underline-offset-4">White Label</span>
+          <span className="text-[17px] text-ocean underline underline-offset-4">Custom Label</span>
         </nav>
         <div className="flex items-center gap-4">{right}</div>
       </div>

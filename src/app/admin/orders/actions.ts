@@ -117,7 +117,7 @@ export async function recordPayment(fd: FormData) {
   const orderId = str(fd, "orderId");
   const amount = paise(fd, "amount");
   const receivedAt = dateIST(fd, "receivedAt");
-  const method = str(fd, "method") || "Bank transfer";
+  const method = str(fd, "method") || "Not stated";
   if (!amount || amount <= 0) back(path(orderId), { error: "Enter the amount received in rupees" });
   if (!receivedAt) back(path(orderId), { error: "Enter the date it was received" });
   await db.payment.create({

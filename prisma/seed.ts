@@ -15,6 +15,9 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { DEFAULT_TEMPLATES } from "../src/lib/notify-events";
+import { defaultZone } from "../src/lib/sizes";
+
+const zoneColumns = (z: { x: number; y: number; w: number; h: number }) => ({ zoneX: z.x, zoneY: z.y, zoneW: z.w, zoneH: z.h });
 
 const db = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
@@ -57,12 +60,8 @@ async function seedMasters() {
         widthIn: p.w,
         heightIn: p.h,
         labelSpecId: label.id,
-        // Label zone as a share of the pouch face, from the label/pouch sizes.
-        zoneW: p.label.w / p.w,
-        zoneH: p.label.h / p.h,
-        zoneX: (1 - p.label.w / p.w) / 2,
-        // Centre the label below the zip, keeping it on the pouch face.
-        zoneY: Math.min(1 - p.label.h / p.h - 0.04, Math.max(0.15, (1 - p.label.h / p.h) / 2 + 0.05)),
+        // Label area on the pouch face, from the label and pouch sizes.
+        ...zoneColumns(defaultZone({ widthIn: p.w, heightIn: p.h }, { widthIn: p.label.w, heightIn: p.label.h })),
         sortOrder: p.sort,
         rates: { create: { ratePaise: p.pouch, effectiveFrom: FROM } },
         shippingRates: { create: { ratePaise: p.ship, effectiveFrom: FROM } },
