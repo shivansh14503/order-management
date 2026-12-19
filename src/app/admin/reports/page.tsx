@@ -145,7 +145,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
             { title: "Pouches", rows: [...pouches.entries()].map(([k, v]) => [k, formatCount(v)]) },
             { title: "Labels", rows: [...labels.entries()].map(([k, v]) => [k, formatCount(v)]) },
           ].map((g) => (
-            <div key={g.title} className="rounded-[20px] bg-white p-4">
+            <div key={g.title} className="rounded-field bg-white p-4">
               <h3 className="font-display text-lg text-ocean">{g.title}</h3>
               {g.rows.length ? (
                 <ul className="mt-2 text-sm">

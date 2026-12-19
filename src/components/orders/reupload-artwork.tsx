@@ -45,7 +45,7 @@ export function ReuploadArtwork({ orderItemId, pouch, pastel, caption }: { order
             }
           })
         }
-        className="w-fit rounded-pill border-2 border-leaf bg-leaf px-6 py-2.5 text-white hover:border-ocean hover:bg-ocean disabled:opacity-50"
+        className="w-fit rounded-pill border-2 border-leaf bg-leaf px-6 py-2.5 text-white transition-shadow duration-100 hover:shadow-[0_0_0_1px_var(--color-leaf)] disabled:opacity-50"
       >
         {pending ? "Sending…" : "Send this artwork for review"}
       </button>

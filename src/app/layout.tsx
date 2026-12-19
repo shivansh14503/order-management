@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Alkatra, Lato } from "next/font/google";
+import { Alkatra, Lato, Rammetto_One } from "next/font/google";
 import "./globals.css";
 
 const alkatra = Alkatra({
@@ -14,6 +14,12 @@ const lato = Lato({
   weight: ["400", "700"],
 });
 
+const rammetto = Rammetto_One({
+  variable: "--font-rammetto",
+  subsets: ["latin"],
+  weight: "400",
+});
+
 export const metadata: Metadata = {
   title: {
     default: "SnoBite Partner Portal",
@@ -25,7 +31,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en-IN" className={`${alkatra.variable} ${lato.variable} h-full antialiased`}>
+    <html lang="en-IN" className={`${alkatra.variable} ${lato.variable} ${rammetto.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );

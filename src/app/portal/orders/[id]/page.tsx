@@ -20,12 +20,12 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
   if (!order) notFound();
 
   return (
-    <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-10 lg:px-10">
+    <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-[15px] py-10 md:px-[50px]">
       <Link href="/portal" className="text-sm text-ocean no-underline hover:underline">
         ← My orders
       </Link>
       <div className="flex flex-wrap items-center gap-4">
-        <h1 className="text-[36px] text-leaf">{order.number}</h1>
+        <h1 className="text-[27px] text-leaf">{order.number}</h1>
         <StatusPill status={order.status} className="text-sm" />
       </div>
       <p className="-mt-4 text-sm text-ink/70">
@@ -46,7 +46,7 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
               {latest ? <ArtworkBadge status={latest.status} /> : <span className="rounded-pill bg-pineapple px-3 py-0.5 text-xs">Label needed</span>}
             </div>
             {latest?.status === "CHANGES_REQUESTED" && lastComment ? (
-              <p className="rounded-[18px] bg-pineapple px-5 py-3 text-[15px]">
+              <p className="rounded-field bg-pineapple px-5 py-3 text-[15px]">
                 <b>Changes requested:</b> {lastComment}
               </p>
             ) : null}
@@ -117,7 +117,7 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
               </div>
             ) : null}
             {order.dispatch ? (
-              <p className="mt-3 rounded-[18px] bg-mint-soft p-3 text-sm">
+              <p className="mt-3 rounded-field bg-mint-soft p-3 text-sm">
                 Dispatched {formatDay(order.dispatch.dispatchedAt)} with {order.dispatch.courier}
                 {order.dispatch.awb ? `, AWB ${order.dispatch.awb}` : ""}.
                 {order.dispatch.trackingUrl ? (

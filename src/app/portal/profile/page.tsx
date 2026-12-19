@@ -19,8 +19,8 @@ export default async function ProfilePage({ searchParams }: PageProps<"/portal/p
   });
 
   return (
-    <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-10 lg:px-10">
-      <h1 className="text-[36px] text-leaf">Profile</h1>
+    <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-[15px] py-10 md:px-[50px]">
+      <h1 className="text-[27px] text-leaf">Profile</h1>
       <Flash ok={sp.ok} error={sp.error} />
       <div className="grid gap-6 lg:grid-cols-2">
         <LeafCard tone="mint">

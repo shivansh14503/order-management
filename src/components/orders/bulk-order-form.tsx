@@ -101,7 +101,7 @@ export function BulkOrderForm({
                       inputMode="numeric"
                       value={l.kg ? String(l.kg) : ""}
                       onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, kg: Number(e.target.value.replace(/\D/g, "")) || 0 } : x)))}
-                      className="min-h-[42px] w-28 rounded-pill border-2 border-ink px-4 text-center text-lg outline-none focus:shadow-focus"
+                      className="min-h-[45px] w-28 rounded-field border border-ink px-4 text-center text-lg outline-none focus:shadow-focus"
                     />
                     kg
                   </label>
@@ -127,7 +127,7 @@ export function BulkOrderForm({
             </p>
           ) : (
             addresses.map((a) => (
-              <label key={a.id} className={cn("flex cursor-pointer items-start gap-3 rounded-[18px] border bg-white p-4", addressId === a.id ? "border-leaf ring-1 ring-leaf" : "border-ink/10")}>
+              <label key={a.id} className={cn("flex cursor-pointer items-start gap-3 rounded-field border bg-white p-4", addressId === a.id ? "border-leaf ring-1 ring-leaf" : "border-ink/10")}>
                 <input type="radio" name="address" checked={addressId === a.id} onChange={() => setAddressId(a.id)} className="mt-1 accent-leaf" />
                 <span className="text-sm">
                   <b>{a.label}</b>
@@ -140,7 +140,7 @@ export function BulkOrderForm({
           )}
           <label className="flex flex-col gap-1">
             <span className="text-xs uppercase tracking-[1px] text-ink/70">Notes for the team (optional)</span>
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="rounded-[20px] border-[1.5px] border-ink bg-white px-5 py-3 outline-none focus:shadow-focus" />
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="rounded-field border border-ink bg-white px-5 py-3 outline-none focus:shadow-focus" />
           </label>
           <label className="flex items-start gap-3 text-sm">
             <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} className="mt-1 size-4 accent-leaf" />
@@ -161,7 +161,7 @@ export function BulkOrderForm({
                 if (res?.error) setError(res.error);
               })
             }
-            className="w-fit rounded-pill border-2 border-leaf bg-leaf px-8 py-3 text-white hover:border-ocean hover:bg-ocean disabled:opacity-50"
+            className="w-fit rounded-pill border-2 border-leaf bg-leaf px-8 py-3 text-white transition-shadow duration-100 hover:shadow-[0_0_0_1px_var(--color-leaf)] disabled:opacity-50"
           >
             {pending ? "Placing order…" : `Confirm bulk order · ${formatPaise(totals.totalPaise)}`}
           </button>
@@ -169,7 +169,7 @@ export function BulkOrderForm({
       </div>
 
       <aside className="h-fit rounded-[30px] border border-ink/10 bg-white p-6 shadow-[0_10px_40px_rgb(0_0_0/0.05)] lg:sticky lg:top-6">
-        <h2 className="text-[24px] text-leaf">Your bulk order</h2>
+        <h2 className="text-[24px] text-leaf md:text-[27px]">Your bulk order</h2>
         {priced.length ? (
           <>
             <ul className="mt-3 flex flex-col gap-2 text-sm">

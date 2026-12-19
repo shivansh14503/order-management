@@ -268,7 +268,7 @@ export function OrderWizard({
                 const rule = option(draft).rule;
                 if (rule.mode !== "ADJUSTABLE") return null;
                 return (
-                  <div className="mt-5 rounded-[24px] border border-ink/10 bg-white px-5 py-4">
+                  <div className="mt-5 rounded-field border border-ink/10 bg-white px-5 py-4">
                     <label htmlFor="fill-weight" className="flex items-baseline justify-between gap-3">
                       <span className="text-xs uppercase tracking-[1px] text-ink/70">Weight per pouch</span>
                       <span className="font-display text-2xl text-ocean">{draft.fillGrams} g</span>
@@ -297,7 +297,7 @@ export function OrderWizard({
                 <span className="rounded-pill border border-leaf px-3 py-0.5 text-leaf-deep">{displayName(draftPouch.labelCode)} label included</span>
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-4">
-                <div className="flex items-center rounded-pill border-2 border-ink bg-white">
+                <div className="flex items-center rounded-stepper border border-ink bg-white">
                   <button
                     type="button"
                     aria-label="Fewer"
@@ -336,7 +336,7 @@ export function OrderWizard({
                   list="brands"
                   value={brandName}
                   onChange={(e) => setBrandName(e.target.value)}
-                  className="min-h-[45px] rounded-field border-[1.5px] border-ink bg-white px-5 outline-none focus:shadow-focus"
+                  className="min-h-[45px] rounded-field border border-ink bg-white px-5 outline-none focus:shadow-focus"
                 />
                 <datalist id="brands">
                   {brands.map((b) => (
@@ -375,7 +375,7 @@ export function OrderWizard({
               </p>
               <ul className="flex flex-col gap-2">
                 {priced.map((l, i) => (
-                  <li key={i} className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] bg-white px-4 py-3 text-sm">
+                  <li key={i} className="flex flex-wrap items-center justify-between gap-3 rounded-field bg-white px-4 py-3 text-sm">
                     <span>
                       <b>{product(l.productId).name}</b> · {displayName(pouch(l.pouchId).code)} · {l.fillGrams} g × {formatCount(l.quantity)}
                       <span className="block text-xs text-ink/60">{l.artwork ? `Label: ${l.artwork.name}` : "Label: upload later"}</span>
@@ -454,10 +454,10 @@ export function OrderWizard({
               </div>
               <label className="flex flex-col gap-1">
                 <span className="text-xs uppercase tracking-[1px] text-ink/70">Notes for the team (optional)</span>
-                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="rounded-[20px] border-[1.5px] border-ink bg-white px-5 py-3 outline-none focus:shadow-focus" />
+                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="rounded-field border border-ink bg-white px-5 py-3 outline-none focus:shadow-focus" />
               </label>
               {partyErrors.length ? (
-                <ul role="alert" className="rounded-[20px] bg-strawberry/70 px-5 py-3 text-sm">
+                <ul role="alert" className="rounded-field bg-strawberry/70 px-5 py-3 text-sm">
                   {partyErrors.map((e) => (
                     <li key={e}>{e}</li>
                   ))}
@@ -473,7 +473,7 @@ export function OrderWizard({
           {step === "review" ? (
             <section className="flex flex-col gap-5">
               <h2 className="text-[27px] text-leaf">5. Review your order</h2>
-              <div className="overflow-x-auto rounded-[24px] border border-ink/10 bg-white">
+              <div className="overflow-x-auto rounded-field border border-ink/10 bg-white">
                 <table className="w-full text-left text-sm">
                   <thead className="text-xs uppercase tracking-[1px] text-ink/60">
                     <tr className="border-b border-ink/10">
@@ -582,7 +582,7 @@ export function OrderWizard({
         <aside className="h-fit rounded-[30px] border border-ink/10 bg-white p-6 shadow-[0_10px_40px_rgb(0_0_0/0.05)] lg:sticky lg:top-6">
           {(() => {
             const showDraft = !!draft && (step === "pouch" || step === "label");
-            return <h2 className="text-[24px] text-leaf">{showDraft || !lines.length ? "Price per piece" : "Your order"}</h2>;
+            return <h2 className="text-[24px] text-leaf md:text-[27px]">{showDraft || !lines.length ? "Price per piece" : "Your order"}</h2>;
           })()}
           {draft && draftPrice && draftPouch && (step === "pouch" || step === "label") ? (
             <div className="mt-3 border-b border-ink/10 pb-4 text-[15px]" aria-live="polite">
@@ -673,7 +673,7 @@ function PartyField({
         disabled={disabled}
         list={list}
         onChange={(e) => onChange(e.target.value)}
-        className="min-h-[42px] rounded-field border-[1.5px] border-ink bg-white px-4 outline-none focus:shadow-focus disabled:border-ink/20 disabled:bg-ink/5 disabled:text-ink/70"
+        className="min-h-[45px] rounded-field border border-ink bg-white px-4 outline-none focus:shadow-focus disabled:border-ink/20 disabled:bg-ink/5 disabled:text-ink/70"
       />
     </label>
   );
@@ -732,7 +732,7 @@ function PrimaryButton({ className, ...props }: React.ComponentProps<"button">) 
     <button
       type="button"
       {...props}
-      className={cn("flex w-fit items-center gap-2 rounded-pill border-2 border-leaf bg-leaf px-6 py-2.5 text-white hover:border-ocean hover:bg-ocean disabled:opacity-50", className)}
+      className={cn("flex w-fit items-center gap-2 rounded-pill border-2 border-leaf bg-leaf px-6 py-2.5 text-white transition-shadow duration-100 hover:shadow-[0_0_0_1px_var(--color-leaf)] disabled:opacity-50", className)}
     />
   );
 }

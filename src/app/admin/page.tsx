@@ -18,7 +18,7 @@ import { STATUSES, STATUS_LABEL, type Status } from "@/lib/workflow";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-const ACTION_TONE = { review: "bg-orange", payment: "bg-strawberry", dispatch: "bg-[#dbeaf5]", start: "bg-mint" };
+const ACTION_TONE = { review: "bg-orange", payment: "bg-strawberry", dispatch: "bg-ocean/15", start: "bg-mint" };
 
 export default async function AdminDashboard() {
   const user = (await getCurrentUser())!;
@@ -102,14 +102,14 @@ export default async function AdminDashboard() {
               <ul className="mt-3 flex flex-col gap-2">
                 {d.failedAlerts ? (
                   <li>
-                    <Link href="/admin/integrations?tab=log" className="block rounded-[20px] bg-strawberry p-3 text-sm no-underline">
+                    <Link href="/admin/integrations?tab=log" className="block rounded-field bg-strawberry p-3 text-sm no-underline">
                       <b>{d.failedAlerts} alert{d.failedAlerts === 1 ? "" : "s"} failed</b> in the last 7 days
                     </Link>
                   </li>
                 ) : null}
                 {d.actions.slice(0, 8).map((a) => (
                   <li key={`${a.orderId}-${a.kind}`}>
-                    <Link href={`/admin/orders/${a.orderId}`} className={cn("block rounded-[20px] p-3 text-sm no-underline", ACTION_TONE[a.kind])}>
+                    <Link href={`/admin/orders/${a.orderId}`} className={cn("block rounded-field p-3 text-sm no-underline", ACTION_TONE[a.kind])}>
                       <b>{a.text}</b>
                       <span className="block text-xs">
                         {a.number} · {a.company}

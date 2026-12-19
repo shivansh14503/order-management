@@ -5,9 +5,11 @@ const NAMED: Record<string, string> = {
   mango: "#f2e18f",
   orange: "#fed8a9",
   strawberry: "#f9c6cf",
-  kiwi: "#ccdb9a",
-  apple: "#e8b4a6",
-  banana: "#e5ddb0",
+  kiwi: "#cbdb9a",
+  jackfruit: "#cbdb9a",
+  chatpata: "#d2eb8d",
+  apple: "#efb5a1",
+  banana: "#e8dcac",
 };
 
 export const DEFAULT_TILE_COLOR = NAMED.banana;
