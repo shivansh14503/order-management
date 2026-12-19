@@ -37,3 +37,13 @@ export const INDIAN_STATES = [
   "Lakshadweep",
   "Puducherry",
 ] as const;
+
+/** Regions used to group the state ticks on shipping destination groups. Every state appears once. */
+export const STATE_REGIONS: { name: string; states: (typeof INDIAN_STATES)[number][] }[] = [
+  { name: "North", states: ["Chandigarh", "Delhi", "Haryana", "Himachal Pradesh", "Jammu and Kashmir", "Ladakh", "Punjab", "Rajasthan", "Uttar Pradesh", "Uttarakhand"] },
+  { name: "North East", states: ["Arunachal Pradesh", "Assam", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Sikkim", "Tripura"] },
+  { name: "East", states: ["Andaman and Nicobar Islands", "Bihar", "Jharkhand", "Odisha", "West Bengal"] },
+  { name: "Central", states: ["Chhattisgarh", "Madhya Pradesh"] },
+  { name: "West", states: ["Dadra and Nagar Haveli and Daman and Diu", "Goa", "Gujarat", "Maharashtra"] },
+  { name: "South", states: ["Andhra Pradesh", "Karnataka", "Kerala", "Lakshadweep", "Puducherry", "Tamil Nadu", "Telangana"] },
+];
