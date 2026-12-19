@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Mail, MessageCircle, ReceiptIndianRupee } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Flash } from "@/components/ui/flash";
-import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
+import Link from "next/link";
+import { TemplateBody } from "@/components/integrations/template-body";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { SidePanel } from "@/components/ui/side-panel";
+import { Input, Label, Select } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { TabLinks } from "@/components/ui/tabs";
@@ -13,7 +15,7 @@ import { db } from "@/lib/db";
 import { decryptJson } from "@/lib/integrations";
 import { EVENT_LABEL, TEMPLATE_VARIABLES, type NotifyEvent } from "@/lib/notify-events";
 import { DEFAULT_TALLY } from "@/lib/tally";
-import { saveIntegration, saveTemplate, testSend } from "./actions";
+import { saveIntegration, saveTemplate, testSend, toggleTemplate } from "./actions";
 
 export const metadata: Metadata = { title: "Integrations" };
 
@@ -31,8 +33,7 @@ export default async function IntegrationsPage({ searchParams }: PageProps<"/adm
     <div className="flex flex-col gap-6">
       <PageHeader title="Integrations" subtitle="Alerts only go out on channels that are switched on. Everything is logged either way." />
       <TabLinks tabs={TABS.map((t) => ({ ...t, href: `/admin/integrations?tab=${t.key}` }))} active={tab} />
-      <Flash ok={sp.ok} error={sp.error} />
-      {tab === "channels" ? <Channels /> : tab === "templates" ? <Templates /> : <Log />}
+      {tab === "channels" ? <Channels /> : tab === "templates" ? <Templates editId={typeof sp.edit === "string" ? sp.edit : null} /> : <Log />}
     </div>
   );
 }
@@ -200,44 +201,101 @@ async function Channels() {
   );
 }
 
-async function Templates() {
+const COLUMNS = [
+  { channel: "EMAIL", audience: "CUSTOMER", label: "Email to partner" },
+  { channel: "WHATSAPP", audience: "CUSTOMER", label: "WhatsApp to partner" },
+  { channel: "EMAIL", audience: "TEAM", label: "Email to team" },
+  { channel: "WHATSAPP", audience: "TEAM", label: "WhatsApp to team" },
+] as const;
+
+async function Templates({ editId }: { editId: string | null }) {
   const templates = await db.notificationTemplate.findMany({ orderBy: [{ event: "asc" }, { audience: "asc" }, { channel: "asc" }] });
+  const events = (Object.keys(EVENT_LABEL) as NotifyEvent[]).filter((e) => templates.some((t) => t.event === e));
+  const editing = editId ? templates.find((t) => t.id === editId) : undefined;
+  const title = (t: (typeof templates)[number]) =>
+    `${EVENT_LABEL[t.event as NotifyEvent] ?? t.event} · ${t.channel === "EMAIL" ? "Email" : "WhatsApp"} to ${t.audience === "TEAM" ? "SnoBite team" : "partner"}`;
+
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-sm">
-        Variables you can use: {TEMPLATE_VARIABLES.map((v) => <code key={v} className="mr-1 rounded bg-mint px-1">{`{{${v}}}`}</code>)}
-      </p>
-      {templates.map((t) => (
-        <LeafCard key={t.id} tone="white">
-          <form action={saveTemplate} className="flex flex-col gap-3">
-            <input type="hidden" name="id" value={t.id} />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle>
-                {EVENT_LABEL[t.event as NotifyEvent] ?? t.event} · {t.channel === "EMAIL" ? "Email" : "WhatsApp"} to {t.audience === "TEAM" ? "SnoBite team" : "partner"}
-              </CardTitle>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" name="enabled" defaultChecked={t.enabled} className="size-4 accent-leaf" /> On
-              </label>
-            </div>
-            {t.channel === "EMAIL" ? (
+    <LeafCard tone="white">
+      <CardTitle>Which messages go out</CardTitle>
+      <p className="mt-1 text-sm text-ink/70">Switch each message on or off, or open it to change the words. A message only sends when its channel is switched on too.</p>
+      <Table className="mt-4">
+        <thead>
+          <tr>
+            <Th>When</Th>
+            {COLUMNS.map((c) => (
+              <Th key={c.label} className="text-center">
+                {c.label}
+              </Th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {events.map((e) => (
+            <tr key={e}>
+              <Td className="font-bold">{EVENT_LABEL[e]}</Td>
+              {COLUMNS.map((c) => {
+                const t = templates.find((x) => x.event === e && x.channel === c.channel && x.audience === c.audience);
+                return (
+                  <Td key={c.label} className="text-center">
+                    {t ? (
+                      <span className="inline-flex items-center gap-3">
+                        <form action={toggleTemplate}>
+                          <input type="hidden" name="id" value={t.id} />
+                          <input type="hidden" name="enabled" value={String(!t.enabled)} />
+                          <button type="submit" role="switch" aria-checked={t.enabled} aria-label={`${title(t)}: ${t.enabled ? "on" : "off"}`} className={cn("relative inline-block h-6 w-11 rounded-full transition-colors", t.enabled ? "bg-leaf" : "bg-ink/20")}>
+                            <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", t.enabled ? "left-[22px]" : "left-0.5")} />
+                          </button>
+                        </form>
+                        <Link href={`/admin/integrations?tab=templates&edit=${t.id}`} scroll={false} className="text-sm text-ocean" aria-label={`Edit ${title(t)}`}>
+                          Edit
+                        </Link>
+                      </span>
+                    ) : (
+                      <span className="text-ink/30" title="No message for this">
+                        –
+                      </span>
+                    )}
+                  </Td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </Table>
+
+      {editing ? (
+        <SidePanel title={title(editing)} closeHref="/admin/integrations?tab=templates">
+          <form action={saveTemplate} className="flex flex-col gap-4">
+            <input type="hidden" name="id" value={editing.id} />
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="enabled" defaultChecked={editing.enabled} className="size-4 accent-leaf" /> Send this message
+            </label>
+            {editing.channel === "EMAIL" ? (
               <Label text="Subject">
-                <Input name="subject" defaultValue={t.subject ?? ""} />
+                <Input name="subject" defaultValue={editing.subject ?? ""} />
               </Label>
             ) : (
               <Label text="Approved Meta template name">
-                <Input name="providerName" defaultValue={t.providerName ?? ""} placeholder="e.g. order_dispatched" />
+                <Input name="providerName" defaultValue={editing.providerName ?? ""} placeholder="e.g. order_dispatched" />
               </Label>
             )}
-            <Label text="Message">
-              <Textarea name="body" defaultValue={t.body} rows={t.channel === "EMAIL" ? 6 : 3} />
-            </Label>
-            <Button type="submit" size="sm" variant="outline" className="w-fit">
-              Save
-            </Button>
+            <TemplateBody
+              defaultValue={editing.body}
+              variables={TEMPLATE_VARIABLES}
+              rows={editing.channel === "EMAIL" ? 8 : 4}
+              subject={editing.channel === "EMAIL" ? (editing.subject ?? "") : undefined}
+            />
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit">Save message</Button>
+              <ButtonLink href="/admin/integrations?tab=templates" variant="outline" scroll={false}>
+                Cancel
+              </ButtonLink>
+            </div>
           </form>
-        </LeafCard>
-      ))}
-    </div>
+        </SidePanel>
+      ) : null}
+    </LeafCard>
   );
 }
 

@@ -71,8 +71,8 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
   return (
     <>
       <section className="bg-leaf text-white">
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-5 px-6 pb-28 pt-14 lg:px-10">
-          <h1 className="text-[40px] text-white">Hello, {company}…</h1>
+        <div className="mx-auto flex max-w-[1200px] flex-col gap-5 px-[15px] pb-28 pt-14 md:px-[50px]">
+          <h1 className="text-[27px] text-white">Hello, {company}…</h1>
           <p className="text-[17.5px]">Your crunchy creations, all in one place.</p>
           <ButtonLink href="/portal/orders/new" variant="on-color" className="w-fit">
             Start a new order
@@ -80,7 +80,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
         </div>
       </section>
 
-      <div className="mx-auto -mt-16 flex max-w-[1200px] flex-col gap-10 px-6 pb-16 lg:px-10">
+      <div className="mx-auto -mt-16 flex max-w-[1200px] flex-col gap-10 px-[15px] pb-16 md:px-[50px]">
         <section aria-label="Your numbers" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {tiles.map((t) => (
             <LeafCard key={t.label} tone="mint" className="flex flex-col gap-3 shadow-sm">
@@ -95,7 +95,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
         </section>
 
         {changes.map((c) => (
-          <div key={c.item.id} className="flex flex-wrap items-center justify-between gap-4 rounded-[24px] border border-sun bg-pineapple/70 px-6 py-4">
+          <div key={c.item.id} className="flex flex-wrap items-center justify-between gap-4 rounded-field border border-sun bg-pineapple/70 px-6 py-4">
             <p className="flex items-center gap-3 text-[15px]">
               <Info className="size-5 shrink-0 text-ocean" aria-hidden />
               Changes requested on {c.order.number} ({c.item.productName} {c.item.pouchCode}){c.comment ? `: ${c.comment}` : ""}

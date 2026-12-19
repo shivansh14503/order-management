@@ -66,6 +66,33 @@ async function gateFacts(orderId: string) {
 }
 
 /** Move an order one step on: production, packed, delivered. Dispatch has its own form. */
+/** Approves the latest version of every label on the order that is waiting for review, in one go. */
+export async function approveAllArtwork(fd: FormData) {
+  const user = await requireRole("ADMIN", "STAFF");
+  const orderId = str(fd, "orderId");
+  const items = await db.orderItem.findMany({
+    where: { orderId },
+    include: { artworks: { orderBy: { version: "desc" }, take: 1 } },
+  });
+  const pending = items.flatMap((i) => (i.artworks[0]?.status === "PENDING" ? [{ item: i, art: i.artworks[0] }] : []));
+  if (!pending.length) back(path(orderId), { error: "No labels are waiting for review" });
+
+  const actor = { id: user.id, name: user.name };
+  const { to } = await db.$transaction(async (tx) => {
+    let result: { from: Status; to: Status } | null = null;
+    for (const { item, art } of pending) {
+      await tx.artwork.update({ where: { id: art.id }, data: { status: "APPROVED" } });
+      await tx.artworkReview.create({ data: { artworkId: art.id, reviewerId: user.id, reviewerName: user.name, decision: "APPROVED", comment: null } });
+      result = await syncArtworkStatus(tx, orderId, actor, `${item.productName} ${item.pouchCode} v${art.version} approved`);
+    }
+    return result!;
+  });
+
+  if (to === "APPROVED") await notifyOrder("artwork.approved", orderId);
+  refresh(orderId);
+  back(path(orderId), { ok: `${pending.length} label${pending.length === 1 ? "" : "s"} approved` });
+}
+
 export async function advanceStatus(fd: FormData) {
   const user = await requireRole("ADMIN", "STAFF");
   const orderId = str(fd, "orderId");
@@ -117,7 +144,7 @@ export async function recordPayment(fd: FormData) {
   const orderId = str(fd, "orderId");
   const amount = paise(fd, "amount");
   const receivedAt = dateIST(fd, "receivedAt");
-  const method = str(fd, "method") || "Bank transfer";
+  const method = str(fd, "method") || "Not stated";
   if (!amount || amount <= 0) back(path(orderId), { error: "Enter the amount received in rupees" });
   if (!receivedAt) back(path(orderId), { error: "Enter the date it was received" });
   await db.payment.create({

@@ -1,0 +1,39 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { EMPTY_BILL_TO, EMPTY_SHIP_TO, type BillToValue, type ShipToValue } from "@/lib/party";
+
+export type PartyDetails = {
+  billTo: BillToValue;
+  shipTo: ShipToValue;
+  /** Where the details came from, shown to the partner. */
+  source: "tally" | "profile";
+};
+
+/**
+ * Hook for a live Tally lookup. When the portal can reach Tally, find the
+ * ledger for this customer (by GSTIN, else by name) and return its billing and
+ * shipping details here. Until then this returns null and the saved profile is used.
+ */
+async function lookupTallyParty(_customer: { companyName: string; gstin: string | null }): Promise<Omit<PartyDetails, "source"> | null> {
+  return null;
+}
+
+/** Billing and shipping details to prefill at checkout: Tally first, then the customer's profile. */
+export async function getPartyDetails(customerId: string): Promise<PartyDetails> {
+  const customer = await db.customer.findUniqueOrThrow({
+    where: { id: customerId },
+    include: { addresses: { orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }] } },
+  });
+  const tally = await lookupTallyParty(customer);
+  if (tally) return { ...tally, source: "tally" };
+
+  const a = customer.addresses[0];
+  const place = a
+    ? { line1: a.line1, line2: a.line2 ?? "", city: a.city, state: a.state, pincode: a.pincode, phone: a.phone ?? customer.phone ?? "" }
+    : { ...EMPTY_SHIP_TO, phone: customer.phone ?? "" };
+  return {
+    billTo: { ...EMPTY_BILL_TO, ...place, name: customer.companyName, gstin: customer.gstin ?? "", email: customer.email ?? "" },
+    shipTo: { ...place, name: customer.contactName || customer.companyName },
+    source: "profile",
+  };
+}

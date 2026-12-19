@@ -15,6 +15,7 @@ export type CompanySettings = {
   bulkMinKg: string;
   bulkStepKg: string;
   bulkPrefix: string;
+  paymentMethods: string; // comma separated
 };
 
 export const DEFAULT_SETTINGS: CompanySettings = {
@@ -32,7 +33,16 @@ export const DEFAULT_SETTINGS: CompanySettings = {
   bulkMinKg: "10",
   bulkStepKg: "1",
   bulkPrefix: "SB-BK-",
+  paymentMethods: "Bank transfer, UPI, Cheque, Cash",
 };
+
+/** "Bank transfer, UPI" → ["Bank transfer", "UPI"] */
+export function listSetting(value: string): string[] {
+  return value
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
 
 export async function getSettings(): Promise<CompanySettings> {
   const row = await db.appSetting.findUnique({ where: { key: "company" } });

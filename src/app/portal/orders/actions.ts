@@ -8,8 +8,10 @@ import { getCatalog } from "@/lib/catalog";
 import { db } from "@/lib/db";
 import { notifyOrder } from "@/lib/notify";
 import { logStatus, nextOrderNumber, syncArtworkStatus } from "@/lib/orders";
-import { checkBulkKg, checkQuantity, lineTotal, orderTotals } from "@/lib/pricing";
+import { BillTo, ShipTo } from "@/lib/party";
+import { checkBulkKg, checkFillGrams, checkQuantity, lineTotal, orderTotals, pricePerPiece, type PieceBreakdown } from "@/lib/pricing";
 import { getSettings } from "@/lib/settings";
+import { shippingRateFor } from "@/lib/shipping";
 import { moveFile } from "@/lib/storage";
 import { customerCanUpload, type ArtworkState, type Status } from "@/lib/workflow";
 
@@ -22,6 +24,7 @@ const OrderInput = z.object({
       z.object({
         productId: z.string(),
         pouchId: z.string(),
+        fillGrams: z.number().int().positive(),
         quantity: z.number().int().positive(),
         artwork: Artwork.nullable(),
         placement: Placement,
@@ -30,7 +33,8 @@ const OrderInput = z.object({
     .min(1, "Add at least one line")
     .max(20),
   brandName: z.string().trim().min(1, "Enter the brand name for the label").max(80),
-  addressId: z.string().min(1, "Choose a delivery address"),
+  billTo: BillTo,
+  shipTo: ShipTo,
   notes: z.string().trim().max(1000).optional(),
   acceptTerms: z.literal(true, { message: "Please accept the order terms" }),
 });
@@ -48,12 +52,10 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   }
 
   // Never trust prices from the browser: price everything again here.
-  const [catalog, customer, address] = await Promise.all([
+  const [catalog, customer] = await Promise.all([
     getCatalog({ customerId }),
     db.customer.findUniqueOrThrow({ where: { id: customerId }, include: { paymentTerm: true } }),
-    db.address.findFirst({ where: { id: data.addressId, customerId } }),
   ]);
-  if (!address) return { error: "Choose one of your delivery addresses" };
   const term = customer.paymentTerm ?? (await db.paymentTerm.findFirst({ where: { isDefault: true, active: true } }));
   if (!term) return { error: "Your account has no payment term yet. Please contact SnoBite." };
 
@@ -61,7 +63,7 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     l: (typeof data.lines)[number];
     product: (typeof catalog.products)[number];
     pouch: (typeof catalog.pouches)[number];
-    option: (typeof catalog.products)[number]["options"][number];
+    price: PieceBreakdown;
     lineTotalPaise: number;
   };
   const lines: Priced[] = [];
@@ -72,8 +74,16 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
     if (!product || !pouch || !option) return { error: `Line ${i + 1} is no longer available. Please pick it again.` };
     const qtyErr = checkQuantity(l.quantity, pouch);
     if (qtyErr) return { error: `${product.name} ${pouch.code}: ${qtyErr}` };
+    const fillErr = checkFillGrams(l.fillGrams, option.rule);
+    if (fillErr) return { error: `${product.name} ${pouch.code}: ${fillErr}` };
     if (l.artwork && !l.artwork.key.startsWith(`tmp/${user.id}/`)) return { error: "Please upload the label again" };
-    lines.push({ l, product, pouch, option, lineTotalPaise: lineTotal(option.price.unitPricePaise, l.quantity) });
+    // Shipping per pouch follows the admin's rules for this pouch, quantity and destination.
+    const shippingRatePaise = shippingRateFor(
+      { pouchId: pouch.id, quantity: l.quantity, state: data.shipTo.state, standardRatePaise: option.price.shippingRatePaise },
+      catalog.shipping,
+    ).ratePaise;
+    const price = pricePerPiece({ ...option.price, fillGrams: l.fillGrams, shippingRatePaise });
+    lines.push({ l, product, pouch, price, lineTotalPaise: lineTotal(price.unitPricePaise, l.quantity) });
   }
   const totals = orderTotals(lines.map((x) => ({ lineTotalPaise: x.lineTotalPaise, gstBps: x.product.gstBps })));
 
@@ -94,31 +104,25 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
         termType: term.type,
         advancePct: term.advancePct,
         creditDays: term.creditDays,
-        shipTo: {
-          label: address.label,
-          line1: address.line1,
-          line2: address.line2,
-          city: address.city,
-          state: address.state,
-          pincode: address.pincode,
-          phone: address.phone,
-        },
+        // `label` keeps older readers of shipTo working.
+        shipTo: { label: data.shipTo.name, ...data.shipTo },
+        billTo: data.billTo,
         notes: data.notes || null,
         ...totals,
         placedById: user.id,
         items: {
-          create: lines.map(({ l, product, pouch, option, lineTotalPaise }) => ({
+          create: lines.map(({ l, product, pouch, price, lineTotalPaise }) => ({
             productId: product.id,
             pouchId: pouch.id,
             productName: product.name,
             pouchCode: pouch.code,
             labelCode: pouch.labelCode,
-            fillGrams: option.fillGrams,
-            ratePerKgPaise: option.price.ratePerKgPaise,
-            pouchRatePaise: option.price.pouchRatePaise,
-            labelRatePaise: option.price.labelRatePaise,
-            shippingRatePaise: option.price.shippingRatePaise,
-            unitPricePaise: option.price.unitPricePaise,
+            fillGrams: price.fillGrams,
+            ratePerKgPaise: price.ratePerKgPaise,
+            pouchRatePaise: price.pouchRatePaise,
+            labelRatePaise: price.labelRatePaise,
+            shippingRatePaise: price.shippingRatePaise,
+            unitPricePaise: price.unitPricePaise,
             quantity: l.quantity,
             lineTotalPaise,
             hsnCode: product.hsnCode,

@@ -100,9 +100,10 @@ model Product {
   id           String                @id @default(cuid())
   bulkRates    ProductBulkRate[]
   name         String                @unique
+  description  String? // short line shown to partners under the name
   hsnCode      String?
   gstBps       Int                   @default(500)
-  pastel       String                @default("banana") // colour token for tiles
+  pastel       String                @default("banana") // tile colour: a "#rrggbb" value, or an older colour name
   sortOrder    Int                   @default(0)
   active       Boolean               @default(true)
   rates        ProductRate[]
@@ -155,9 +156,10 @@ model CustomerProductRate {
 
 model LabelSpec {
   id       String      @id @default(cuid())
-  code     String      @unique // "2x4"
-  widthIn  Float
+  code     String      @unique // name shown everywhere, "2x4" by default
+  widthIn  Float // always stored in inches; `unit` is how the admin enters and sees it
   heightIn Float
+  unit     SizeUnit    @default(IN)
   rates    LabelRate[]
   pouches  Pouch[]
 }
@@ -176,9 +178,11 @@ model LabelRate {
 
 model Pouch {
   id            String             @id @default(cuid())
-  code          String             @unique // "4x6"
-  widthIn       Float
+  code          String             @unique // name shown everywhere, "4x6" by default
+  type          String? // "Stand-up zip", "Flat", ...
+  widthIn       Float // always stored in inches; `unit` is how the admin enters and sees it
   heightIn      Float
+  unit          SizeUnit           @default(IN)
   labelSpecId   String
   labelSpec     LabelSpec          @relation(fields: [labelSpecId], references: [id])
   // Label zone on the mockup, as fractions of the pouch face (0..1).
@@ -188,11 +192,29 @@ model Pouch {
   zoneH         Float              @default(0.45)
   minQty        Int                @default(500)
   qtyStep       Int                @default(100)
+  // FIXED: each product's fill weight is set by SnoBite (ProductPouchFill).
+  // ADJUSTABLE: the partner picks a weight between minFillGrams and maxFillGrams,
+  // in steps of fillStepGrams; the product's fill weight is the starting point.
+  fillMode      FillMode           @default(FIXED)
+  minFillGrams  Int?
+  maxFillGrams  Int?
+  fillStepGrams Int                @default(5)
   sortOrder     Int                @default(0)
   active        Boolean            @default(true)
   rates         PouchRate[]
   shippingRates ShippingRate[]
   fills         ProductPouchFill[]
+  shippingRules ShippingRule[]
+}
+
+enum SizeUnit {
+  IN
+  CM
+}
+
+enum FillMode {
+  FIXED
+  ADJUSTABLE
 }
 
 model PouchRate {
@@ -226,8 +248,41 @@ model ProductPouchFill {
   pouchId   String
   pouch     Pouch   @relation(fields: [pouchId], references: [id], onDelete: Cascade)
   fillGrams Int
+  // Weight rule for this fruit in this pouch. Null fillMode = use the pouch's rule.
+  fillMode      FillMode?
+  minFillGrams  Int?
+  maxFillGrams  Int?
+  fillStepGrams Int?
 
   @@unique([productId, pouchId])
+}
+
+// ───────────────────────────── Shipping ─────────────────────────────
+//
+// Every pouch has a standard shipping rate per pouch (ShippingRate). Rules
+// replace it for some orders: the first active rule, in sortOrder, whose pouch,
+// destination and quantity all match gives the rate. No match = standard rate.
+
+model ShippingZone {
+  id     String         @id @default(cuid())
+  name   String         @unique
+  states String[] // state names as on the address form
+  rules  ShippingRule[]
+}
+
+model ShippingRule {
+  id        String        @id @default(cuid())
+  pouchId   String? // null = any pouch
+  pouch     Pouch?        @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  zoneId    String? // null = anywhere
+  zone      ShippingZone? @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  minQty    Int           @default(1) // pouches on the order line
+  ratePaise Int // per pouch; 0 = free shipping
+  sortOrder Int           @default(0)
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now())
+
+  @@index([sortOrder])
 }
 
 // ─────────────────────────────── Terms ───────────────────────────────
@@ -283,6 +338,8 @@ model Order {
   creditDays       Int?
   // Delivery snapshot
   shipTo           Json
+  // Billing party as entered at checkout (name, GSTIN, address). Null on older orders.
+  billTo           Json?
   notes            String?
   subtotalPaise    Int
   gstEstimatePaise Int

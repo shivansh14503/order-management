@@ -53,7 +53,17 @@ CREATE DATABASE snobite_portal OWNER snobite;
 
 ## Deploying on Vercel
 
-Import the repo in Vercel and set `DATABASE_URL`, `SESSION_SECRET` (and the `SEED_*` values) under Project → Settings → Environment Variables. Vercel runs `npm run vercel-build`, which applies pending migrations with `prisma migrate deploy`, creates the first admin from the `SEED_*` variables if that account doesn't exist yet (existing users are never changed), then runs `next build`.
+Import the repo in Vercel and set `DATABASE_URL`, `DIRECT_URL`, `SESSION_SECRET` (and the `SEED_*` values) under Project → Settings → Environment Variables. Vercel runs `npm run vercel-build`, which applies pending migrations with `prisma migrate deploy`, creates the first admin from the `SEED_*` variables if that account doesn't exist yet (existing users are never changed), then runs `next build`.
+
+### Database on Supabase
+
+The portal uses Supabase as plain hosted Postgres. Login, tables and migrations stay with the app (iron-session and Prisma), so no Supabase client library is needed.
+
+- `DATABASE_URL`: the **transaction pooler** string (port 6543). It suits Vercel's short-lived functions.
+- `DIRECT_URL`: the **session pooler** string (port 5432). `prisma migrate deploy` and the seed use it, because migrations can't run through the transaction pooler. The direct `db.<ref>.supabase.co` host is IPv6-only, so the session pooler is the safe choice.
+- Both are on Dashboard → Connect. Put the database password in yourself; it never goes in this repo.
+- Supabase serves the `public` schema over its Data API to anyone with the publishable key. The `lock_public_api` migration turns on Row Level Security for every table and removes that API's access, so portal data is only reachable through the app. If you add a table in a later migration, RLS still needs `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` in that migration (the API roles already have no access to new tables).
+- Set Vercel's function region to Mumbai (`bom1`) when the database is in `ap-south-1`, so each query doesn't cross continents.
 
 ### Label file storage
 
@@ -66,6 +76,8 @@ The bucket needs a CORS rule so browsers can upload to it:
 ```
 
 Uploads that never become part of an order stay under `tmp/`. Add a lifecycle rule that deletes `tmp/` objects after 7 days.
+
+**Supabase Storage** works through its S3 API: create a private bucket, turn on S3 access under Storage → S3 Configuration, create an access key there, and set `S3_ENDPOINT`, `S3_REGION` and `S3_FORCE_PATH_STYLE="true"` (see `.env.example`). Supabase has no bucket CORS or expiry rules to configure, so skip the two steps above. Abandoned `tmp/` uploads are not deleted automatically; clear old ones from the Storage page now and then.
 
 ## Conventions
 
@@ -80,7 +92,7 @@ Uploads that never become part of an order stay under `tmp/`. Add a lifecycle ru
 | Costing rules (tested) | `src/lib/pricing.ts` |
 | Order workflow and payment gates (tested) | `src/lib/workflow.ts` |
 | Price list per customer at a date | `src/lib/catalog.ts` |
-| Partner order wizard | `src/components/orders/order-wizard.tsx`, `src/app/portal/orders/actions.ts` |
+| Partner order wizard (one fruit at a time, adjustable weight, billing and shipping) | `src/components/orders/order-wizard.tsx`, `src/app/portal/orders/actions.ts` |
 | Pouch mockup | `src/components/orders/pouch-mockup.tsx` |
 | Admin orders, artwork review, payments, dispatch | `src/app/admin/orders` |
 | Masters (rates with history, fills, terms) | `src/app/admin/masters` |

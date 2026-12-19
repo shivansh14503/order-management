@@ -22,3 +22,8 @@ export function formatDay(date: Date): string {
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
   return `${get("weekday")}, ${get("day")} ${get("month")} ${get("year")}`;
 }
+
+/** "18 Dec 2026", for table cells that must stay on one line. */
+export function formatShortDay(date: Date): string {
+  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: BUSINESS_TZ }).format(date);
+}

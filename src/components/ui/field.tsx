@@ -16,21 +16,21 @@ export function TextField({
       <label
         htmlFor={inputId}
         className={cn(
-          "flex flex-col rounded-field border-[1.5px] bg-white px-6 py-2 focus-within:shadow-focus",
+          "flex min-h-[47px] flex-col justify-center rounded-field border bg-white px-5 pb-1 pt-[5px] focus-within:shadow-focus",
           error ? "border-danger" : "border-ink",
         )}
       >
-        <span className="text-[11px] uppercase tracking-[1px] text-muted">{label}</span>
+        <span className="text-[10px] leading-[12px] tracking-[1px] text-muted">{label}</span>
         <input
           id={inputId}
           aria-invalid={error ? true : undefined}
           aria-describedby={errorId}
-          className="bg-transparent text-base text-ink outline-none placeholder:text-ink/40 focus-visible:shadow-none"
+          className="bg-transparent text-base leading-6 tracking-[0.4px] text-ink outline-none placeholder:text-ink/40 focus-visible:shadow-none"
           {...props}
         />
       </label>
       {error ? (
-        <p id={errorId} className="mt-1 px-6 text-sm text-danger">
+        <p id={errorId} className="mt-1 px-5 text-sm text-danger">
           {error}
         </p>
       ) : null}

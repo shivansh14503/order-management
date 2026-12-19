@@ -1,0 +1,174 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Input, Label, Select } from "@/components/ui/inputs";
+import { defaultZone, fromInches, toInches, unitLabel, type SizeUnit } from "@/lib/sizes";
+
+type Zone = { x: number; y: number; w: number; h: number };
+type LabelOption = { id: string; code: string; widthIn: number; heightIn: number; size: string };
+
+export type PouchFormValue = {
+  code: string;
+  type: string;
+  unit: SizeUnit;
+  widthIn: number | null;
+  heightIn: number | null;
+  labelSpecId: string;
+  zone: Zone | null;
+};
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+const pct = (n: number) => String(Math.round(n * 1000) / 10);
+
+/**
+ * Size, label and label area of a pouch, with a live drawing of the pouch.
+ * The label area can be dragged and resized on the drawing; it starts from the
+ * label's real size on the pouch.
+ */
+export function PouchShapeFields({ value, labels }: { value: PouchFormValue; labels: LabelOption[] }) {
+  const [unit, setUnit] = useState<SizeUnit>(value.unit);
+  const [width, setWidth] = useState(value.widthIn ? String(fromInches(value.widthIn, value.unit)) : "");
+  const [height, setHeight] = useState(value.heightIn ? String(fromInches(value.heightIn, value.unit)) : "");
+  const [labelId, setLabelId] = useState(value.labelSpecId || labels[0]?.id || "");
+  const [zone, setZone] = useState<Zone | null>(value.zone);
+  const face = useRef<HTMLDivElement>(null);
+
+  const w = Number(width);
+  const h = Number(height);
+  const sized = w > 0 && h > 0;
+  const label = labels.find((l) => l.id === labelId);
+  const fitted = sized && label ? defaultZone({ widthIn: toInches(w, unit), heightIn: toInches(h, unit) }, label) : null;
+  // Until the admin moves the area, it follows the pouch and label sizes.
+  const shown = zone ?? fitted ?? { x: 0.25, y: 0.3, w: 0.5, h: 0.45 };
+
+  function drag(e: React.PointerEvent, mode: "move" | "resize") {
+    const box = face.current?.getBoundingClientRect();
+    if (!box) return;
+    e.preventDefault();
+    const start = { px: e.clientX, py: e.clientY, ...shown };
+    const move = (ev: PointerEvent) => {
+      const dx = (ev.clientX - start.px) / box.width;
+      const dy = (ev.clientY - start.py) / box.height;
+      if (mode === "move") {
+        setZone({ ...start, x: clamp(start.x + dx, 0, 1 - start.w), y: clamp(start.y + dy, 0, 1 - start.h) });
+      } else {
+        setZone({ ...start, w: clamp(start.w + dx, 0.05, 1 - start.x), h: clamp(start.h + dy, 0.05, 1 - start.y) });
+      }
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  }
+
+  const setPart = (k: keyof Zone, raw: string) => {
+    const n = Number(raw);
+    if (raw === "" || !Number.isFinite(n)) return;
+    setZone({ ...shown, [k]: clamp(n / 100, 0, 1) });
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
+      <div className="flex flex-col gap-4">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Label text={`Width (${unitLabel(unit)})`}>
+            <Input name="width" inputMode="decimal" value={width} onChange={(e) => setWidth(e.target.value)} required />
+          </Label>
+          <Label text={`Height (${unitLabel(unit)})`}>
+            <Input name="height" inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} required />
+          </Label>
+          <Label text="Measured in">
+            <Select name="unit" value={unit} onChange={(e) => setUnit(e.target.value as SizeUnit)}>
+              <option value="IN">Inches</option>
+              <option value="CM">Centimetres</option>
+            </Select>
+          </Label>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Label text="Name (leave empty to use the size)">
+            <Input name="code" defaultValue={value.code} maxLength={40} placeholder={sized ? `${w}x${h}${unit === "CM" ? " cm" : ""}` : "4x6"} />
+          </Label>
+          <Label text="Type (optional)">
+            <Input name="type" defaultValue={value.type} maxLength={40} placeholder="Stand-up zip, flat, kraft…" />
+          </Label>
+        </div>
+        <Label text="Label that goes on this pouch">
+          <Select
+            name="labelSpecId"
+            value={labelId}
+            onChange={(e) => {
+              setLabelId(e.target.value);
+              setZone(null);
+            }}
+            required
+          >
+            {labels.length === 0 ? <option value="">Add a label size under Labels first</option> : null}
+            {labels.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.code} ({l.size})
+              </option>
+            ))}
+          </Select>
+        </Label>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="px-1 text-xs uppercase tracking-[1px] text-ink/70">Label area on the pouch (% of the pouch face)</legend>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {(
+              [
+                ["x", "zoneX", "From left"],
+                ["y", "zoneY", "From top"],
+                ["w", "zoneW", "Width"],
+                ["h", "zoneH", "Height"],
+              ] as const
+            ).map(([k, name, text]) => (
+              <Label key={k} text={text}>
+                <Input name={name} inputMode="decimal" value={pct(shown[k])} onChange={(e) => setPart(k, e.target.value)} />
+              </Label>
+            ))}
+          </div>
+          <p className="text-sm text-ink/70">
+            Drag the blue box on the drawing to move it, and its corner to resize it.{" "}
+            {fitted ? (
+              <button type="button" className="text-ocean underline" onClick={() => setZone(null)}>
+                Fit to the label&apos;s real size
+              </button>
+            ) : null}
+          </p>
+        </fieldset>
+      </div>
+
+      <figure className="flex flex-col items-center gap-2">
+        <div
+          ref={face}
+          data-testid="pouch-face"
+          className="relative w-full max-w-[260px] touch-none select-none rounded-b-[18px] border-2 border-ink/25 bg-gradient-to-r from-[#f4f4f2] via-white to-[#e9e9e6]"
+          style={{ aspectRatio: sized ? `${w} / ${h}` : "4 / 6", maxHeight: 420 }}
+        >
+          <div className="absolute inset-x-0 top-0 h-[7%] border-b-2 border-ink/20 bg-[#e4e4df]" aria-hidden />
+          <div className="absolute inset-x-2 top-[12%] border-t-4 border-dashed border-ink/15" aria-hidden />
+          <div
+            data-testid="label-zone"
+            onPointerDown={(e) => drag(e, "move")}
+            className="absolute flex cursor-move items-center justify-center rounded-[6px] border-2 border-dashed border-ocean bg-ocean/10 text-center text-xs text-ocean"
+            style={{ left: `${shown.x * 100}%`, top: `${shown.y * 100}%`, width: `${shown.w * 100}%`, height: `${shown.h * 100}%` }}
+          >
+            {label ? `${label.code} label` : "Label"}
+            <span
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                drag(e, "resize");
+              }}
+              className="absolute -bottom-1.5 -right-1.5 size-4 cursor-nwse-resize rounded-full border-2 border-white bg-ocean"
+              aria-hidden
+            />
+          </div>
+        </div>
+        <figcaption className="text-center text-xs text-ink/70">
+          {sized ? `${w} × ${h} ${unitLabel(unit)} pouch` : "Enter the size to see the pouch"}. Partners see their label inside the blue box.
+        </figcaption>
+      </figure>
+    </div>
+  );
+}
