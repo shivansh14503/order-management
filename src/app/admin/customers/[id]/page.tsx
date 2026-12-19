@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pencil, X } from "lucide-react";
@@ -201,9 +202,9 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                   {tabField}
                   <input type="hidden" name="id" value={b.id} />
                   <input type="hidden" name="customerId" value={c.id} />
-                  <button type="submit" aria-label={`Remove ${b.name}`} className="grid size-5 place-items-center rounded-full hover:bg-mint">
+                  <ConfirmSubmit plain confirmLabel={`Remove ${b.name}`} aria-label={`Remove ${b.name}`} className="grid size-5 place-items-center rounded-full hover:bg-mint">
                     <X className="size-3" />
-                  </button>
+                  </ConfirmSubmit>
                 </form>
               </li>
             ))}
@@ -237,9 +238,15 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                       <input type="hidden" name="id" value={u.id} />
                       <input type="hidden" name="customerId" value={c.id} />
                       <input type="hidden" name="active" value={String(!u.active)} />
-                      <Button type="submit" size="sm" variant="ghost">
-                        {u.active ? "Switch off" : "Switch on"}
-                      </Button>
+                      {u.active ? (
+                        <ConfirmSubmit confirmLabel="Yes, switch off" question="They won't be able to log in.">
+                          Switch off
+                        </ConfirmSubmit>
+                      ) : (
+                        <Button type="submit" size="sm" variant="ghost">
+                          Switch on
+                        </Button>
+                      )}
                     </form>
                     <details>
                       <summary className="cursor-pointer text-sm text-ocean">New password</summary>
@@ -294,9 +301,9 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                 {tabField}
                 <input type="hidden" name="id" value={a.id} />
                 <input type="hidden" name="customerId" value={c.id} />
-                <button type="submit" aria-label="Remove address" className="grid size-7 place-items-center rounded-full hover:bg-mint">
+                <ConfirmSubmit plain confirmLabel="Remove address" aria-label="Remove address" className="grid size-7 place-items-center rounded-full hover:bg-mint">
                   <X className="size-4" />
-                </button>
+                </ConfirmSubmit>
               </form>
             </li>
           ))}
@@ -336,9 +343,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                           {tabField}
                           <input type="hidden" name="id" value={r.id} />
                           <input type="hidden" name="customerId" value={c.id} />
-                          <Button type="submit" size="sm" variant="ghost">
-                            End today
-                          </Button>
+                          <ConfirmSubmit confirmLabel="Yes, end today">End today</ConfirmSubmit>
                         </form>
                       ) : null}
                     </Td>

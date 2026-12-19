@@ -19,8 +19,8 @@ import { advanceStatus, approveAllArtwork, cancelOrder, dispatchOrder, recordPay
 
 export const metadata: Metadata = { title: "Order" };
 
-export default async function AdminOrderPage({ params, searchParams }: PageProps<"/admin/orders/[id]">) {
-  const [{ id }, sp, me] = await Promise.all([params, searchParams, getCurrentUser()]);
+export default async function AdminOrderPage({ params }: PageProps<"/admin/orders/[id]">) {
+  const [{ id }, me] = await Promise.all([params, getCurrentUser()]);
   const [order, settings] = await Promise.all([getOrderView(id), getSettings()]);
   const paymentMethods = listSetting(settings.paymentMethods);
   if (!order) notFound();

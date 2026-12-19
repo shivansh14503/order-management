@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Plus, Search, X } from "lucide-react";
+import { Download, Plus, Search, X } from "lucide-react";
 import { CustomerFields } from "@/components/customers/customer-form";
 import { AutoSubmitSelect } from "@/components/ui/auto-submit-select";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -13,33 +13,20 @@ import { cn } from "@/lib/cn";
 import { formatShortDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatRupees } from "@/lib/format";
+import { customerFilters, customersWhere } from "@/lib/admin-queries";
 import { createCustomer } from "./actions";
 
 export const metadata: Metadata = { title: "Customers" };
 
 export default async function CustomersPage({ searchParams }: PageProps<"/admin/customers">) {
   const sp = await searchParams;
-  const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  const type = sp.type === "BULK" || sp.type === "WHITE_LABEL" ? sp.type : null;
-  const state = sp.state === "inactive" ? "inactive" : sp.state === "all" ? "all" : "active";
+  const filters = customerFilters(sp);
+  const { q, type, state } = filters;
   const adding = sp.add === "1";
 
   const [customers, terms] = await Promise.all([
     db.customer.findMany({
-      where: {
-        ...(q
-          ? {
-              OR: [
-                { companyName: { contains: q, mode: "insensitive" } },
-                { contactName: { contains: q, mode: "insensitive" } },
-                { email: { contains: q, mode: "insensitive" } },
-                { brands: { some: { name: { contains: q, mode: "insensitive" } } } },
-              ],
-            }
-          : {}),
-        ...(type ? { type } : {}),
-        ...(state === "all" ? {} : { active: state === "active" }),
-      },
+      where: customersWhere(filters),
       orderBy: { companyName: "asc" },
       include: {
         paymentTerm: true,
@@ -104,48 +91,78 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
             <EmptyState title="No customers yet">Use “Add customer” to add your first partner.</EmptyState>
           )
         ) : (
-          <Table>
-            <thead>
-              <tr>
-                <Th>Company</Th>
-                <Th>Type</Th>
-                <Th>Payment term</Th>
-                <Th className="text-right">Orders</Th>
-                <Th className="text-right">Due</Th>
-                <Th>Last order</Th>
-                <Th>Status</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {customers.map((c) => {
-                const due = c.orders.reduce((s, o) => s + Math.max(0, o.totalPaise - o.payments.reduce((p, x) => p + x.amountPaise, 0)), 0);
-                const last = c.orders[0]?.placedAt;
-                return (
-                  <tr key={c.id} className="relative transition-colors hover:bg-mint-soft">
-                    <Td>
-                      <Link href={`/admin/customers/${c.id}`} className="font-bold text-ocean no-underline after:absolute after:inset-0 hover:underline">
-                        {c.companyName}
-                      </Link>
-                      <span className="block text-xs text-ink/60">
-                        {c.contactName ?? c.email ?? ""}
-                        {c._count.users === 0 ? <span className="ml-1 text-danger">· no login yet</span> : null}
-                      </span>
-                    </Td>
-                    <Td>{c.type === "BULK" ? "Bulk" : "White label"}</Td>
-                    <Td className="text-sm">{c.paymentTerm?.name ?? "Default"}</Td>
-                    <Td className="text-right">{c.orders.length}</Td>
-                    <Td className={cn("whitespace-nowrap text-right", due ? "font-bold" : "text-ink/50")}>{due ? formatRupees(due) : "–"}</Td>
-                    <Td className="whitespace-nowrap">{last ? formatShortDay(last) : <span className="text-ink/50">None yet</span>}</Td>
-                    <Td>
-                      <span className={`rounded-pill px-3 py-1 text-xs ${c.active ? "bg-mint" : "bg-ink/10"}`}>{c.active ? "Active" : "Inactive"}</span>
-                    </Td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
+          <>
+          <ul className="flex flex-col divide-y divide-ink/5 md:hidden" aria-label="Customers">
+            {customers.map((c) => {
+              const due = c.orders.reduce((s, o) => s + Math.max(0, o.totalPaise - o.payments.reduce((p, x) => p + x.amountPaise, 0)), 0);
+              return (
+                <li key={c.id} className="relative flex flex-col gap-1 py-3">
+                  <span className="flex items-center justify-between gap-2">
+                    <Link href={`/admin/customers/${c.id}`} className="font-bold text-ocean no-underline after:absolute after:inset-0">
+                      {c.companyName}
+                    </Link>
+                    <span className={`rounded-pill px-3 py-0.5 text-xs ${c.active ? "bg-mint" : "bg-ink/10"}`}>{c.active ? "Active" : "Inactive"}</span>
+                  </span>
+                  <span className="text-sm text-ink/70">
+                    {c.type === "BULK" ? "Bulk" : "White label"} · {c.orders.length} order{c.orders.length === 1 ? "" : "s"}
+                    {c._count.users === 0 ? <span className="text-danger"> · no login yet</span> : null}
+                  </span>
+                  {due ? <span className="text-sm font-bold">{formatRupees(due)} due</span> : null}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden md:block">
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Company</Th>
+                  <Th>Type</Th>
+                  <Th>Payment term</Th>
+                  <Th className="text-right">Orders</Th>
+                  <Th className="text-right">Due</Th>
+                  <Th>Last order</Th>
+                  <Th>Status</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {customers.map((c) => {
+                  const due = c.orders.reduce((s, o) => s + Math.max(0, o.totalPaise - o.payments.reduce((p, x) => p + x.amountPaise, 0)), 0);
+                  const last = c.orders[0]?.placedAt;
+                  return (
+                    <tr key={c.id} className="relative transition-colors hover:bg-mint-soft">
+                      <Td>
+                        <Link href={`/admin/customers/${c.id}`} className="font-bold text-ocean no-underline after:absolute after:inset-0 hover:underline">
+                          {c.companyName}
+                        </Link>
+                        <span className="block text-xs text-ink/60">
+                          {c.contactName ?? c.email ?? ""}
+                          {c._count.users === 0 ? <span className="ml-1 text-danger">· no login yet</span> : null}
+                        </span>
+                      </Td>
+                      <Td>{c.type === "BULK" ? "Bulk" : "White label"}</Td>
+                      <Td className="text-sm">{c.paymentTerm?.name ?? "Default"}</Td>
+                      <Td className="text-right">{c.orders.length}</Td>
+                      <Td className={cn("whitespace-nowrap text-right", due ? "font-bold" : "text-ink/50")}>{due ? formatRupees(due) : "–"}</Td>
+                      <Td className="whitespace-nowrap">{last ? formatShortDay(last) : <span className="text-ink/50">None yet</span>}</Td>
+                      <Td>
+                        <span className={`rounded-pill px-3 py-1 text-xs ${c.active ? "bg-mint" : "bg-ink/10"}`}>{c.active ? "Active" : "Inactive"}</span>
+                      </Td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </Table>
+          </div>
+          </>
         )}
       </LeafCard>
+      <p className="flex flex-wrap items-center gap-3 text-sm text-ink/70">
+        {customers.length} customer{customers.length === 1 ? "" : "s"}
+        <a href={`/api/admin/export/customers?${new URLSearchParams(Object.entries({ q, type: type ?? "", state }).filter(([, v]) => v)).toString()}`} className="inline-flex items-center gap-1 text-ocean">
+          <Download className="size-4" aria-hidden /> Download CSV
+        </a>
+      </p>
 
       {adding ? (
         <SidePanel title="Add a customer" closeHref="/admin/customers">

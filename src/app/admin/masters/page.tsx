@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
 import { AlertTriangle, Pencil, Plus, Zap } from "lucide-react";
 import { RateEditor } from "@/components/masters/rate-editor";
@@ -15,7 +16,8 @@ import { db } from "@/lib/db";
 import { formatPaise } from "@/lib/format";
 import { DEFAULT_TILE_COLOR, pastelStyle } from "@/lib/pastel";
 import { displayName, fromInches, sizeText } from "@/lib/sizes";
-import { INDIAN_STATES } from "@/lib/states";
+import { StatePicker } from "@/components/masters/state-picker";
+import { MoveButtons, ShownSwitch } from "@/components/masters/list-controls";
 import {
   deleteLabel,
   deleteShippingRule,
@@ -109,9 +111,9 @@ function DeleteButton({ action, id, label }: { action: (fd: FormData) => Promise
   return (
     <form action={action}>
       <input type="hidden" name="id" value={id} />
-      <Button type="submit" size="sm" variant="ghost" className="text-danger" aria-label={label}>
+      <ConfirmSubmit confirmLabel="Yes, delete" question={`${label}?`} aria-label={label}>
         Delete
-      </Button>
+      </ConfirmSubmit>
     </form>
   );
 }
@@ -128,24 +130,30 @@ async function ProductsTab() {
         <Table className="mt-4">
           <thead>
             <tr>
+              <Th className="w-10">
+                <span className="sr-only">Order</span>
+              </Th>
               <Th>Product</Th>
               <Th>Rate per kg in pouches</Th>
               <Th>Bulk rate per kg</Th>
               <Th>Pouch sizes</Th>
+              <Th>Partners</Th>
               <Th />
             </tr>
           </thead>
           <tbody>
-            {products.map((p) => (
-              <tr key={p.id} className={p.active ? "" : "opacity-60"}>
-                <Td className="w-56">
+            {products.map((p, i) => (
+              <tr key={p.id}>
+                <Td className="px-0">
+                  <MoveButtons kind="product" id={p.id} first={i === 0} last={i === products.length - 1} label={p.name} />
+                </Td>
+                <Td className={p.active ? "w-56" : "w-56 opacity-60"}>
                   <span className="flex items-center gap-2">
                     <span className="inline-block size-4 rounded-full border border-ink/10" style={pastelStyle(p.pastel)} aria-hidden />
                     <span className="font-bold">{p.name}</span>
                   </span>
                   <span className="text-xs text-ink/60">
                     GST {p.gstBps / 100}%{p.hsnCode ? ` · HSN ${p.hsnCode}` : ""}
-                    {p.active ? "" : " · hidden from partners"}
                   </span>
                 </Td>
                 <Td className="w-64">
@@ -169,6 +177,9 @@ async function ProductsTab() {
                   />
                 </Td>
                 <Td>{p._count.fills ? `${p._count.fills} pouch size${p._count.fills === 1 ? "" : "s"}` : <span className="text-danger">None yet</span>}</Td>
+                <Td>
+                  <ShownSwitch kind="product" id={p.id} on={p.active} label={p.name} />
+                </Td>
                 <Td>
                   <ButtonLink href={`/admin/masters/products/${p.id}`} size="sm" variant="outline" aria-label={`Edit ${p.name}`}>
                     <Pencil className="size-3" aria-hidden /> Edit
@@ -226,23 +237,29 @@ async function PouchesTab() {
       <Table className="mt-4">
         <thead>
           <tr>
+            <Th className="w-10">
+              <span className="sr-only">Order</span>
+            </Th>
             <Th>Pouch</Th>
             <Th>Pouch rate</Th>
             <Th>Label</Th>
             <Th>Ordering</Th>
             <Th>Fill weight</Th>
+            <Th>Partners</Th>
             <Th />
           </tr>
         </thead>
         <tbody>
-          {pouches.map((p) => (
-            <tr key={p.id} className={p.active ? "" : "opacity-60"}>
-              <Td>
+          {pouches.map((p, i) => (
+            <tr key={p.id}>
+              <Td className="px-0">
+                <MoveButtons kind="pouch" id={p.id} first={i === 0} last={i === pouches.length - 1} label={`pouch ${p.code}`} />
+              </Td>
+              <Td className={p.active ? "" : "opacity-60"}>
                 <span className="font-display text-lg text-ocean">{displayName(p.code)}</span>
                 <span className="block text-xs text-ink/60">
                   {sizeText(p.widthIn, p.heightIn, p.unit)}
                   {p.type ? ` · ${p.type}` : ""}
-                  {p.active ? "" : " · hidden from partners"}
                 </span>
               </Td>
               <Td>
@@ -261,6 +278,9 @@ async function PouchesTab() {
                 <span className="block text-xs text-ink/60">
                   {p._count.fills} fruit{p._count.fills === 1 ? "" : "s"}
                 </span>
+              </Td>
+              <Td>
+                <ShownSwitch kind="pouch" id={p.id} on={p.active} label={`Pouch ${p.code}`} />
               </Td>
               <Td>
                 <ButtonLink href={`/admin/masters/pouches/${p.id}`} size="sm" variant="outline" aria-label={`Edit pouch ${p.code}`}>
@@ -378,11 +398,7 @@ async function ShippingTab() {
   const ruleForm = (r?: (typeof rules)[number]) => (
     <form action={saveShippingRule} className="flex flex-wrap items-end gap-2">
       {r ? <input type="hidden" name="id" value={r.id} /> : null}
-      {r ? (
-        <Label text="Order">
-          <Input name="sortOrder" defaultValue={String(r.sortOrder)} className="w-16" aria-label="Rule order" />
-        </Label>
-      ) : null}
+      {r ? <input type="hidden" name="sortOrder" value={String(r.sortOrder)} /> : null}
       <Label text="Pouch">
         <Select name="pouchId" defaultValue={r?.pouchId ?? ""}>
           <option value="">Any pouch</option>
@@ -420,19 +436,27 @@ async function ShippingTab() {
     </form>
   );
 
+  const zoneName = new Map(zones.map((z) => [z.id, z.name]));
+  const pouchName = new Map(pouches.map((p) => [p.id, displayName(p.code)]));
+  const ruleSentence = (r: (typeof rules)[number]) => {
+    const what = r.pouchId ? `Pouch ${pouchName.get(r.pouchId) ?? "?"}` : "Any pouch";
+    const where = r.zoneId ? `to ${zoneName.get(r.zoneId) ?? "?"}` : "to anywhere";
+    const qty = r.minQty > 1 ? `, ${r.minQty.toLocaleString("en-IN")}+ pouches` : "";
+    return (
+      <>
+        {what} {where}
+        {qty}: <b>{r.ratePaise === 0 ? "free shipping" : `${formatPaise(r.ratePaise)} per pouch`}</b>
+      </>
+    );
+  };
+
   const zoneForm = (z?: (typeof zones)[number]) => (
     <form action={saveZone} className="flex flex-col gap-3">
       {z ? <input type="hidden" name="id" value={z.id} /> : null}
       <Label text="Group name" className="max-w-xs">
         <Input name="name" defaultValue={z?.name} placeholder="North East, Metro cities…" required />
       </Label>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3 lg:grid-cols-4">
-        {INDIAN_STATES.map((s) => (
-          <label key={s} className="flex items-center gap-2">
-            <input type="checkbox" name="states" value={s} defaultChecked={z?.states.includes(s)} className="size-4 accent-leaf" /> {s}
-          </label>
-        ))}
-      </div>
+      <StatePicker selected={z?.states} />
       <Button type="submit" size="sm" variant={z ? "outline" : "primary"} className="w-fit">
         {z ? "Save group" : "Add group"}
       </Button>
@@ -473,10 +497,19 @@ async function ShippingTab() {
           that fits is used. If none fits, the standard rate applies. Quantity is the number of pouches of one fruit and pouch size on the order.
         </p>
         <div className="mt-4 flex flex-col divide-y divide-ink/5">
-          {rules.map((r) => (
-            <div key={r.id} className={`flex flex-wrap items-end gap-2 py-3 ${r.active ? "" : "opacity-60"}`} data-testid="shipping-rule">
-              {ruleForm(r)}
-              <DeleteButton action={deleteShippingRule} id={r.id} label="Delete shipping rule" />
+          {rules.map((r, i) => (
+            <div key={r.id} className={`flex flex-wrap items-center gap-3 py-3 ${r.active ? "" : "opacity-70"}`} data-testid="shipping-rule">
+              <MoveButtons kind="rule" id={r.id} first={i === 0} last={i === rules.length - 1} label="rule" />
+              <span className="grid size-7 place-items-center rounded-full bg-mint text-xs font-bold" aria-label={`Rule ${i + 1}`}>
+                {i + 1}
+              </span>
+              <p className="min-w-60 flex-1 text-[15px]">{ruleSentence(r)}</p>
+              <ShownSwitch kind="rule" id={r.id} on={r.active} label={`Rule ${i + 1}`} onText="On" offText="Off" />
+              <details className="w-full sm:w-auto [&[open]]:w-full">
+                <summary className="cursor-pointer list-none text-sm text-ocean underline">Edit</summary>
+                <div className="mt-3 rounded-field bg-mint-soft p-4">{ruleForm(r)}</div>
+              </details>
+              <DeleteButton action={deleteShippingRule} id={r.id} label="Delete this shipping rule" />
             </div>
           ))}
           {rules.length === 0 ? <p className="py-3 text-sm text-ink/60">No rules yet. Every order uses the standard rate.</p> : null}

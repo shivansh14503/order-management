@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -48,9 +49,8 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
             <Label text="Tile colour">
               <input type="color" name="pastel" defaultValue={pastelColor(p.pastel)} className="h-10 w-16 cursor-pointer rounded-field border border-ink bg-white p-1" />
             </Label>
-            <Label text="Position in lists">
-              <Input name="sortOrder" inputMode="numeric" defaultValue={String(p.sortOrder)} className="w-24" />
-            </Label>
+            {/* Order in lists is changed with the arrows on the Products tab. */}
+            <input type="hidden" name="sortOrder" value={String(p.sortOrder)} />
             <label className="flex items-center gap-2 pb-2 text-sm">
               <input type="checkbox" name="active" defaultChecked={p.active} className="size-4 accent-leaf" /> Offered to partners
             </label>
@@ -144,9 +144,9 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
           <form action={deleteProduct} className="mt-2 flex flex-wrap items-center gap-3">
             <input type="hidden" name="id" value={p.id} />
             <p className="text-sm">No order uses it. Deleting also removes its rates, fill weights and customer special rates.</p>
-            <Button type="submit" size="sm" variant="outline" className="border-danger text-danger hover:bg-danger">
+            <ConfirmSubmit variant="outline" className="border-danger! hover:bg-danger! hover:text-white!" confirmLabel="Yes, delete product" question="This can't be undone.">
               Delete product
-            </Button>
+            </ConfirmSubmit>
           </form>
         )}
       </LeafCard>

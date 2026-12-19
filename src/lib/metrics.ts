@@ -14,9 +14,29 @@ export function quarterStartIST(now = new Date()) {
   return new Date(`${y}-${qm}-01T00:00:00+05:30`);
 }
 
-export async function dashboardData() {
+export const DASHBOARD_PERIODS = {
+  month: "This month",
+  "30d": "Last 30 days",
+  quarter: "This quarter",
+  fy: "This financial year",
+} as const;
+export type DashboardPeriod = keyof typeof DASHBOARD_PERIODS;
+export const isDashboardPeriod = (v: unknown): v is DashboardPeriod => typeof v === "string" && v in DASHBOARD_PERIODS;
+
+/** Start of a dashboard period in India time. The financial year starts on 1 April. */
+export function periodStartIST(period: DashboardPeriod, now = new Date()) {
+  if (period === "30d") return new Date(now.getTime() - 30 * 864e5);
+  if (period === "quarter") return quarterStartIST(now);
+  if (period === "fy") {
+    const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).format(now).split("-").map(Number);
+    return new Date(`${m >= 4 ? y : y - 1}-04-01T00:00:00+05:30`);
+  }
+  return monthStartIST(now);
+}
+
+export async function dashboardData(period: DashboardPeriod = "month") {
   const now = new Date();
-  const monthStart = monthStartIST(now);
+  const monthStart = periodStartIST(period, now);
   const [open, monthCount, shipped, byStatus, recent, failedAlerts, quarter] = await Promise.all([
     db.order.findMany({
       where: { status: { notIn: ["DELIVERED", "CANCELLED"] } },
@@ -33,7 +53,7 @@ export async function dashboardData() {
     db.notificationLog.count({ where: { status: "FAILED", createdAt: { gte: new Date(now.getTime() - 7 * 864e5) } } }),
     db.order.groupBy({
       by: ["customerId"],
-      where: { placedAt: { gte: quarterStartIST(now) }, status: { not: "CANCELLED" } },
+      where: { placedAt: { gte: monthStart }, status: { not: "CANCELLED" } },
       _sum: { totalPaise: true },
       orderBy: { _sum: { totalPaise: "desc" } },
       take: 5,
@@ -90,4 +110,9 @@ export async function dashboardData() {
       totalPaise: q._sum.totalPaise ?? 0,
     })),
   };
+}
+
+/** Alerts that failed to send in the last 7 days (for the sidebar badge). */
+export function failedAlertsThisWeek() {
+  return db.notificationLog.count({ where: { status: "FAILED", createdAt: { gte: new Date(Date.now() - 7 * 864e5) } } });
 }

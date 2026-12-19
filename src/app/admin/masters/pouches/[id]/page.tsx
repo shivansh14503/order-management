@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PouchShapeFields } from "@/components/masters/pouch-form";
@@ -88,9 +89,8 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
             <Label text="In steps of">
               <Input name="qtyStep" inputMode="numeric" defaultValue={String(pouch?.qtyStep ?? 100)} className="w-28" required />
             </Label>
-            <Label text="Position in lists">
-              <Input name="sortOrder" inputMode="numeric" defaultValue={pouch ? String(pouch.sortOrder) : ""} placeholder="last" className="w-24" />
-            </Label>
+            {/* Order in lists is changed with the arrows on the Pouches tab; a new pouch goes last. */}
+            <input type="hidden" name="sortOrder" value={pouch ? String(pouch.sortOrder) : ""} />
             <label className="flex items-center gap-2 pb-2 text-sm">
               <input type="checkbox" name="active" defaultChecked={pouch?.active ?? true} className="size-4 accent-leaf" /> Offered to partners
             </label>
@@ -138,9 +138,9 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
             <form action={deletePouch} className="mt-2 flex flex-wrap items-center gap-3">
               <input type="hidden" name="id" value={pouch.id} />
               <p className="text-sm">No order uses it. Deleting also removes its rates and fill weights.</p>
-              <Button type="submit" size="sm" variant="outline" className="border-danger text-danger hover:bg-danger">
-                Delete pouch
-              </Button>
+              <ConfirmSubmit variant="outline" className="border-danger! hover:bg-danger! hover:text-white!" confirmLabel="Yes, delete pouch" question="This can't be undone.">
+              Delete pouch
+            </ConfirmSubmit>
             </form>
           )}
         </LeafCard>

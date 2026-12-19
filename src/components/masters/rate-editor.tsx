@@ -1,4 +1,5 @@
 import { History, X } from "lucide-react";
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { Input, todayIST } from "@/components/ui/inputs";
@@ -74,14 +75,9 @@ export function RateEditor({
                     <input type="hidden" name="kind" value={kind} />
                     <input type="hidden" name="rateId" value={r.id} />
                     <input type="hidden" name="tab" value={tab} />
-                    <button
-                      type="submit"
-                      title="Remove this rate"
-                      aria-label={`Remove ${label} rate from ${formatDay(r.effectiveFrom)}`}
-                      className="grid size-5 place-items-center rounded-full text-danger hover:bg-strawberry"
-                    >
+                    <ConfirmSubmit plain confirmLabel="Remove rate" aria-label={`Remove ${label} rate from ${formatDay(r.effectiveFrom)}`} className="grid size-5 place-items-center rounded-full text-danger hover:bg-strawberry">
                       <X className="size-3" aria-hidden />
-                    </button>
+                    </ConfirmSubmit>
                   </form>
                 </li>
               ))}

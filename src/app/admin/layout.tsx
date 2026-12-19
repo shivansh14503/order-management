@@ -1,19 +1,31 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { Search } from "lucide-react";
+import { AdminNav, AdminNavBar, type NavBadge } from "@/components/admin/admin-nav";
 import { AdminToast } from "@/components/admin/toast";
-import { AdminNav } from "@/components/admin/admin-nav";
 import { UserMenu } from "@/components/admin/user-menu";
 import { Wordmark } from "@/components/brand/wordmark";
 import { requireArea } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { failedAlertsThisWeek } from "@/lib/metrics";
 import { adminNav } from "@/lib/nav";
+import { ORDER_GROUPS } from "@/lib/order-groups";
 
 const roleLabel = { ADMIN: "Admin", STAFF: "Staff", CUSTOMER: "Partner" } as const;
 
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const user = await requireArea("admin");
+  const [needAction, failedAlerts] = await Promise.all([
+    db.order.count({ where: { status: { in: [...ORDER_GROUPS.action.statuses] } } }),
+    user.role === "ADMIN" ? failedAlertsThisWeek() : 0,
+  ]);
+  const badges: Partial<Record<string, NavBadge>> = {
+    "/admin/orders": needAction ? { count: needAction, tone: "action", title: `${needAction} order${needAction === 1 ? "" : "s"} need action` } : undefined,
+    "/admin/integrations": failedAlerts ? { count: failedAlerts, tone: "alert", title: `${failedAlerts} alert${failedAlerts === 1 ? "" : "s"} failed this week` } : undefined,
+  };
   const items = adminNav
     .filter((i) => i.roles.includes(user.role))
-    .map(({ href, label, icon }) => ({ href, label, icon }));
+    .map(({ href, label, icon }) => ({ href, label, icon, badge: badges[href] }));
 
   return (
     <div className="flex min-h-screen bg-mint-soft">
@@ -30,17 +42,22 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           <div className="lg:hidden">
             <Wordmark href="/admin" tagline={false} />
           </div>
-          <div className="hidden lg:block" />
+          <form action="/admin/search" role="search" className="relative hidden flex-1 sm:block sm:max-w-md">
+            <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink/50" aria-hidden />
+            <input
+              name="q"
+              placeholder="Search orders, partners, brands"
+              aria-label="Search orders, partners and brands"
+              className="min-h-[42px] w-full rounded-field border border-ink/30 bg-white pl-10 pr-4 text-[15px] outline-none focus:border-ink focus:shadow-focus"
+            />
+          </form>
+          <Link href="/admin/search" aria-label="Search" className="ml-auto grid size-10 place-items-center rounded-full text-ocean hover:bg-mint sm:hidden">
+            <Search className="size-5" aria-hidden />
+          </Link>
           <UserMenu name={user.name} detail={roleLabel[user.role]} />
         </header>
-        <nav aria-label="Admin sections" className="flex gap-2 overflow-x-auto border-b border-mint bg-mint px-4 py-2 lg:hidden">
-          {items.map((i) => (
-            <Link key={i.href} href={i.href} className="whitespace-nowrap rounded-pill px-3 py-1 text-sm text-ocean no-underline">
-              {i.label}
-            </Link>
-          ))}
-        </nav>
-        <main className="flex-1 px-6 py-8 lg:px-10">{children}</main>
+        <AdminNavBar items={items} />
+        <main className="flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">{children}</main>
         <Suspense>
           <AdminToast />
         </Suspense>

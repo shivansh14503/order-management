@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import { formatDay, greetingFor } from "@/lib/dates";
 import { formatCount, formatRupees } from "@/lib/format";
 import { getSettings } from "@/lib/settings";
-import { dashboardData } from "@/lib/metrics";
+import { DASHBOARD_PERIODS, dashboardData, isDashboardPeriod, type DashboardPeriod } from "@/lib/metrics";
 import { itemsSummary } from "@/lib/order-view";
 import { STATUSES, STATUS_LABEL, type Status } from "@/lib/workflow";
 
@@ -21,10 +21,13 @@ export const metadata: Metadata = { title: "Dashboard" };
 
 const ACTION_TONE = { review: "bg-orange", payment: "bg-strawberry", dispatch: "bg-ocean/15", start: "bg-mint" };
 
-export default async function AdminDashboard() {
+export default async function AdminDashboard({ searchParams }: PageProps<"/admin">) {
+  const sp = await searchParams;
+  const period: DashboardPeriod = isDashboardPeriod(sp.period) ? sp.period : "month";
+  const periodLabel = DASHBOARD_PERIODS[period];
   const user = (await getCurrentUser())!;
   const now = new Date();
-  const [d, settings] = await Promise.all([dashboardData(), getSettings()]);
+  const [d, settings] = await Promise.all([dashboardData(period), getSettings()]);
   // "SnoBite Admin" should not be greeted as "SnoBite": use the whole name when
   // the first word is just the company name.
   const firstWord = user.name.trim().split(/\s+/)[0] ?? "";
@@ -34,11 +37,24 @@ export default async function AdminDashboard() {
     <div className="flex flex-col gap-8">
       <PageHeader title={`${greetingFor(now)}, ${greetName}`} subtitle={formatDay(now)} actions={<ButtonLink href="/admin/orders?view=board">Order board</ButtonLink>} />
 
+      <nav aria-label="Period" className="-mb-2 flex flex-wrap gap-2">
+        {(Object.keys(DASHBOARD_PERIODS) as DashboardPeriod[]).map((k) => (
+          <Link
+            key={k}
+            href={k === "month" ? "/admin" : `/admin?period=${k}`}
+            aria-current={k === period ? "page" : undefined}
+            className={cn("whitespace-nowrap rounded-pill px-4 py-1.5 text-sm no-underline", k === period ? "bg-ink text-white" : "bg-mint text-ink hover:bg-mint-strong/40")}
+          >
+            {DASHBOARD_PERIODS[k]}
+          </Link>
+        ))}
+      </nav>
+
       <section aria-label="Key numbers" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiTile tone="pineapple" label="Orders this month" value={d.monthCount} icon={<ShoppingCart />} />
+        <KpiTile tone="pineapple" label={`Orders · ${periodLabel}`} value={d.monthCount} icon={<ShoppingCart />} />
         <KpiTile tone="orange" label="Artwork waiting for review" value={d.reviewCount} note={d.reviewCount ? "Needs attention" : "Nothing waiting"} icon={<Palette />} />
         <KpiTile tone="strawberry" label="Payments due" value={formatRupees(d.duePaise)} note={`${d.dueAccounts} account${d.dueAccounts === 1 ? "" : "s"}`} icon={<Wallet />} />
-        <KpiTile tone="kiwi" label="Pouches shipped" value={formatCount(d.shippedPouches)} note="This month" icon={<Truck />} />
+        <KpiTile tone="kiwi" label="Pouches shipped" value={formatCount(d.shippedPouches)} note={periodLabel} icon={<Truck />} />
       </section>
 
       <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
@@ -125,7 +141,7 @@ export default async function AdminDashboard() {
             )}
           </LeafCard>
           <LeafCard tone="white">
-            <CardTitle>Top partners this quarter</CardTitle>
+            <CardTitle>Top partners · {periodLabel.toLowerCase()}</CardTitle>
             {d.topPartners.length ? (
               <ol className="mt-3 flex flex-col gap-2">
                 {d.topPartners.map((p, i) => (
@@ -141,7 +157,7 @@ export default async function AdminDashboard() {
                 ))}
               </ol>
             ) : (
-              <p className="mt-2 text-sm text-ink/70">No orders this quarter yet.</p>
+              <p className="mt-2 text-sm text-ink/70">No orders in this period yet.</p>
             )}
           </LeafCard>
         </div>

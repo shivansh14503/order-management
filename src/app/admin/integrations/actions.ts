@@ -63,3 +63,12 @@ export async function saveTemplate(fd: FormData) {
   revalidatePath("/admin/integrations");
   back("/admin/integrations?tab=templates", { ok: "Template saved" });
 }
+
+/** Switches one message template on or off from the templates table. */
+export async function toggleTemplate(fd: FormData) {
+  await requireRole("ADMIN");
+  const enabled = str(fd, "enabled") === "true";
+  await db.notificationTemplate.update({ where: { id: str(fd, "id") }, data: { enabled } });
+  revalidatePath("/admin/integrations");
+  back("/admin/integrations?tab=templates", { ok: enabled ? "Message switched on" : "Message switched off" });
+}
