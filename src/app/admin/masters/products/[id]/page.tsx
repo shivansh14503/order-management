@@ -9,7 +9,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th } from "@/components/ui/table";
 import { requirePageRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { pastelColor } from "@/lib/pastel";
+import { pastelColor, pastelStyle } from "@/lib/pastel";
+import { BUNDLED_PRODUCT_IMAGES } from "@/lib/product-images";
 import { displayName, sizeText } from "@/lib/sizes";
 import { deleteProduct, saveProduct, saveProductFills } from "../../actions";
 
@@ -24,6 +25,7 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
     db.orderItem.count({ where: { productId: id } }),
   ]);
   if (!p) notFound();
+  const bundled = BUNDLED_PRODUCT_IMAGES.some((i) => i.url === p.imageUrl);
 
   return (
     <div className="flex flex-col gap-6">
@@ -58,6 +60,29 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
           <Label text="Short description partners see (optional)" className="max-w-xl">
             <Input name="description" defaultValue={p.description ?? ""} maxLength={120} placeholder="Sweet, crunchy slices" />
           </Label>
+          <div className="flex flex-wrap items-end gap-4">
+            <div className="grid size-24 shrink-0 place-items-center overflow-hidden rounded-field border border-ink/10" style={pastelStyle(p.pastel)}>
+              {p.imageUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={p.imageUrl} alt={`${p.name} photo`} className="size-full object-cover" />
+              ) : (
+                <span className="text-xs text-ink/60">No photo</span>
+              )}
+            </div>
+            <Label text="Photo partners see">
+              <Select name="imageUrl" defaultValue={bundled ? p.imageUrl! : ""} className="w-56">
+                <option value="">{p.imageUrl && !bundled ? "Own link (below)" : "No photo"}</option>
+                {BUNDLED_PRODUCT_IMAGES.map((i) => (
+                  <option key={i.url} value={i.url}>
+                    {i.label}
+                  </option>
+                ))}
+              </Select>
+            </Label>
+            <Label text="Or a link to another image (https)">
+              <Input name="imageLink" type="url" defaultValue={p.imageUrl && !bundled ? p.imageUrl : ""} placeholder="https://" className="w-72" />
+            </Label>
+          </div>
           <Button type="submit" className="w-fit">
             Save details
           </Button>

@@ -104,6 +104,7 @@ model Product {
   hsnCode      String?
   gstBps       Int                   @default(500)
   pastel       String                @default("banana") // tile colour: a "#rrggbb" value, or an older colour name
+  imageUrl     String? // photo on the partner's fruit tile: a bundled "/products/x.jpg" path or an https URL
   sortOrder    Int                   @default(0)
   active       Boolean               @default(true)
   rates        ProductRate[]

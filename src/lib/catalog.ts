@@ -49,6 +49,8 @@ export type CatalogProduct = {
   name: string;
   description: string | null;
   pastel: string;
+  /** Photo for the fruit tile, if the product has one. */
+  imageUrl: string | null;
   hsnCode: string | null;
   gstBps: number;
   ratePerKgPaise: number | null;
@@ -159,6 +161,7 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
       name: prod.name,
       description: prod.description,
       pastel: prod.pastel,
+      imageUrl: prod.imageUrl,
       hsnCode: prod.hsnCode,
       gstBps: prod.gstBps,
       ratePerKgPaise,

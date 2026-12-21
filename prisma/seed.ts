@@ -16,6 +16,7 @@ import bcrypt from "bcryptjs";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { DEFAULT_TEMPLATES } from "../src/lib/notify-events";
 import { defaultZone } from "../src/lib/sizes";
+import { defaultImageFor } from "../src/lib/product-images";
 
 const zoneColumns = (z: { x: number; y: number; w: number; h: number }) => ({ zoneX: z.x, zoneY: z.y, zoneW: z.w, zoneH: z.h });
 
@@ -83,6 +84,7 @@ async function seedMasters() {
       data: {
         name: prod.name,
         pastel: prod.pastel,
+        imageUrl: defaultImageFor(prod.name),
         sortOrder: prod.sort,
         rates: { create: { ratePerKgPaise: prod.ratePerKg * 100, effectiveFrom: FROM } },
         ...bulk,

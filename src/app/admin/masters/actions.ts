@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { back, dateIST, int, optStr, paise, str } from "@/lib/forms";
 import { DEFAULT_TILE_COLOR, isHexColor } from "@/lib/pastel";
+import { defaultImageFor, isProductImageUrl } from "@/lib/product-images";
 import { checkFillRange } from "@/lib/pricing";
 import { defaultSizeName, toInches, type SizeUnit } from "@/lib/sizes";
 import { INDIAN_STATES } from "@/lib/states";
@@ -108,14 +109,18 @@ export async function saveProduct(fd: FormData) {
   const name = str(fd, "name");
   const gstPct = str(fd, "gstPct");
   const colour = str(fd, "pastel");
+  const image = str(fd, "imageLink") || str(fd, "imageUrl");
   if (!name) back(here, { error: "Product name is required" });
   if (!/^\d+(\.\d{1,2})?$/.test(gstPct)) back(here, { error: "GST % must be a number like 5 or 12" });
+  if (image && !isProductImageUrl(image)) back(here, { error: "Photo must be one of the SnoBite photos or an https:// link" });
   const data = {
     name,
     description: optStr(fd, "description"),
     hsnCode: optStr(fd, "hsnCode"),
     gstBps: Math.round(Number(gstPct) * 100),
     pastel: isHexColor(colour) ? colour.toLowerCase() : DEFAULT_TILE_COLOR,
+    // A new product without a chosen photo gets the bundled one for its fruit, if any.
+    imageUrl: image || (id ? null : defaultImageFor(name)),
     sortOrder: int(fd, "sortOrder") ?? 0,
     active: fd.get("active") === "on",
   };

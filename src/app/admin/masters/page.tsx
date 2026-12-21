@@ -149,7 +149,12 @@ async function ProductsTab() {
                 </Td>
                 <Td className={p.active ? "w-56" : "w-56 opacity-60"}>
                   <span className="flex items-center gap-2">
-                    <span className="inline-block size-4 rounded-full border border-ink/10" style={pastelStyle(p.pastel)} aria-hidden />
+                    {p.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={p.imageUrl} alt="" className="size-9 rounded-full border border-ink/10 object-cover" style={pastelStyle(p.pastel)} />
+                    ) : (
+                      <span className="inline-block size-4 rounded-full border border-ink/10" style={pastelStyle(p.pastel)} aria-hidden />
+                    )}
                     <span className="font-bold">{p.name}</span>
                   </span>
                   <span className="text-xs text-ink/60">

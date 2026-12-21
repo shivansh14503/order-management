@@ -3,8 +3,8 @@
 import { Check, Lock, Minus, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { placeOrder } from "@/app/portal/orders/actions";
-import { Snowflake } from "@/components/brand/snowflake";
 import { ArtworkPicker, type UploadedFile } from "@/components/orders/artwork-picker";
+import { ProductPhoto } from "@/components/orders/product-photo";
 import { DEFAULT_PLACEMENT, PouchMockup, type Placement } from "@/components/orders/pouch-mockup";
 import type { Catalog, CatalogOption } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
@@ -188,11 +188,15 @@ export function OrderWizard({
                         type="button"
                         onClick={() => startFruit(p.id)}
                         className={cn(
-                          "leaf relative flex aspect-square w-full flex-col items-center justify-end gap-2 p-4 transition-transform hover:-translate-y-0.5",
+                          "leaf relative flex aspect-square w-full flex-col items-center justify-end gap-1 overflow-hidden p-4 transition-transform hover:-translate-y-0.5",
                         )}
                         style={pastelStyle(p.pastel)}
                       >
-                        <Snowflake className="mb-auto mt-6 size-14 text-leaf-deep/70" />
+                        {p.imageUrl ? (
+                          <ProductPhoto src={p.imageUrl} name="" className="min-h-0 w-full flex-1 rounded-[14px]" />
+                        ) : (
+                          <ProductPhoto src={null} name={p.name} className="mb-auto mt-6" />
+                        )}
                         <span className="font-display text-xl text-ocean">{p.name}</span>
                         {p.description ? <span className="text-center text-xs text-ink/80">{p.description}</span> : null}
                         <span className="text-xs">
@@ -215,7 +219,10 @@ export function OrderWizard({
           {step === "pouch" && draft && draftPouch && draftPrice ? (
             <section className="leaf bg-mint-soft p-6">
               <h2 className="text-[27px] text-leaf">2. Pouch size, weight &amp; quantity</h2>
-              <p className="mt-1 text-sm">
+              <p className="mt-1 flex items-center gap-2 text-sm">
+                {product(draft.productId).imageUrl ? (
+                  <ProductPhoto src={product(draft.productId).imageUrl} name="" className="size-10 rounded-full bg-white object-cover" />
+                ) : null}
                 {product(draft.productId).name}.{" "}
                 <button type="button" className="text-ocean underline" onClick={() => setStep("fruit")}>
                   Change fruit
