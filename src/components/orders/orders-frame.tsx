@@ -5,7 +5,6 @@ import { Bookmark, Columns3, X } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
 export const OPTIONAL_COLUMNS = [
-  { key: "brand", label: "Brand" },
   { key: "items", label: "Items" },
   { key: "value", label: "Value" },
   { key: "due", label: "Due" },

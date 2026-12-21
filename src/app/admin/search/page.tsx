@@ -21,16 +21,15 @@ export default async function SearchPage({ searchParams }: PageProps<"/admin/sea
   const [orders, customers] = q
     ? await Promise.all([
         db.order.findMany({
-          where: { OR: [{ number: contains }, { brandName: contains }, { customer: { companyName: contains } }] },
+          where: { OR: [{ number: contains }, { customer: { companyName: contains } }] },
           orderBy: { placedAt: "desc" },
           take: 20,
           include: { customer: { select: { companyName: true } } },
         }),
         db.customer.findMany({
-          where: { OR: [{ companyName: contains }, { contactName: contains }, { email: contains }, { phone: contains }, { brands: { some: { name: contains } } }] },
+          where: { OR: [{ companyName: contains }, { contactName: contains }, { email: contains }, { phone: contains }] },
           orderBy: { companyName: "asc" },
           take: 20,
-          include: { brands: { select: { name: true } } },
         }),
       ])
     : [[], []];
@@ -41,7 +40,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/admin/sea
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title="Search" subtitle="Orders, partners and brands." />
+      <PageHeader title="Search" subtitle="Orders and partners." />
       <form action="/admin/search" role="search" className="flex flex-wrap gap-2">
         <span className="relative">
           <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink/50" aria-hidden />
@@ -49,7 +48,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/admin/sea
             name="q"
             defaultValue={q}
             autoFocus={!q}
-            placeholder="Order number, partner or brand"
+            placeholder="Order number or partner"
             aria-label="Search"
             className="min-h-[45px] w-80 max-w-full rounded-field border border-ink bg-white pl-10 pr-4 outline-none focus:shadow-focus"
           />
@@ -62,7 +61,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/admin/sea
       {q ? (
         orders.length + customers.length === 0 ? (
           <LeafCard tone="white">
-            <EmptyState title={`Nothing matches “${q}”`}>Try part of an order number, or a partner or brand name.</EmptyState>
+            <EmptyState title={`Nothing matches “${q}”`}>Try part of an order number or a partner name.</EmptyState>
           </LeafCard>
         ) : (
           <div className="grid items-start gap-6 xl:grid-cols-2">
@@ -76,7 +75,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/admin/sea
                         {o.number}
                       </Link>
                       <span className="block text-sm text-ink/70">
-                        {o.customer.companyName} · {o.brandName} · {formatShortDay(o.placedAt)}
+                        {o.customer.companyName} · {formatShortDay(o.placedAt)}
                       </span>
                     </span>
                     <span className="flex items-center gap-3">
@@ -97,7 +96,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/admin/sea
                       {c.companyName}
                     </Link>
                     <span className="block text-sm text-ink/70">
-                      {[c.contactName, c.email, c.brands.map((b) => b.name).join(", ")].filter(Boolean).join(" · ")}
+                      {[c.contactName, c.email].filter(Boolean).join(" · ")}
                       {c.active ? "" : " · inactive"}
                     </span>
                   </li>

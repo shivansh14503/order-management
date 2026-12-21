@@ -51,7 +51,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
         <Link href={`/admin/customers/${order.customerId}`} className="text-ocean">
           {order.customer.companyName}
         </Link>{" "}
-        · brand {order.brandName} · placed {formatDay(order.placedAt)}
+        · placed {formatDay(order.placedAt)}
       </p>
       <StageTracker status={order.status} bulk={order.type === "BULK"} />
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_400px]">

@@ -16,7 +16,7 @@ export default async function NewOrderPage() {
     getCatalog({ customerId }),
     db.customer.findUniqueOrThrow({
       where: { id: customerId },
-      include: { brands: { orderBy: { name: "asc" } }, addresses: { orderBy: { createdAt: "asc" } }, paymentTerm: true },
+      include: { addresses: { orderBy: { createdAt: "asc" } }, paymentTerm: true },
     }),
     db.paymentTerm.findFirst({ where: { isDefault: true } }),
     getSettings(),
@@ -45,7 +45,6 @@ export default async function NewOrderPage() {
       <h1 className="text-[27px] text-leaf">Create Your Order</h1>
       <OrderWizard
         catalog={catalog}
-        brands={customer.brands.map((b) => b.name)}
         savedAddresses={customer.addresses}
         party={party}
         termName={termName}

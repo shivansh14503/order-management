@@ -24,7 +24,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/admin/export/[ki
       include: { customer: { select: { companyName: true } }, payments: { select: { amountPaise: true } }, items: { select: { productName: true, pouchCode: true, quantity: true, unit: true } } },
     });
     rows = [
-      ["Order", "Placed", "Partner", "Brand", "Stage", "Items", "Subtotal (Rs)", "GST estimate (Rs)", "Total (Rs)", "Paid (Rs)", "Due (Rs)", "Payment term"],
+      ["Order", "Placed", "Partner", "Stage", "Items", "Subtotal (Rs)", "GST estimate (Rs)", "Total (Rs)", "Paid (Rs)", "Due (Rs)", "Payment term"],
       ...orders.map((o) => {
         const paid = o.payments.reduce((s, p) => s + p.amountPaise, 0);
         const due = o.status === "CANCELLED" ? 0 : Math.max(0, o.totalPaise - paid);
@@ -32,7 +32,6 @@ export async function GET(req: Request, ctx: RouteContext<"/api/admin/export/[ki
           o.number,
           ymd(o.placedAt),
           o.customer.companyName,
-          o.brandName,
           STATUS_LABEL[o.status as Status],
           o.items.map((i) => `${i.productName} ${i.pouchCode} x ${i.quantity}${i.unit === "pcs" ? "" : ` ${i.unit}`}`).join("; "),
           rupees(o.subtotalPaise),
@@ -51,12 +50,11 @@ export async function GET(req: Request, ctx: RouteContext<"/api/admin/export/[ki
       orderBy: { companyName: "asc" },
       include: {
         paymentTerm: true,
-        brands: { select: { name: true } },
         orders: { where: { status: { not: "CANCELLED" } }, select: { totalPaise: true, placedAt: true, payments: { select: { amountPaise: true } } }, orderBy: { placedAt: "desc" } },
       },
     });
     rows = [
-      ["Company", "Contact", "Email", "Phone", "GSTIN", "Type", "Payment term", "Brands", "Orders", "Total value (Rs)", "Due (Rs)", "Last order", "Active"],
+      ["Company", "Contact", "Email", "Phone", "GSTIN", "Type", "Payment term", "Orders", "Total value (Rs)", "Due (Rs)", "Last order", "Active"],
       ...customers.map((c) => {
         const total = c.orders.reduce((s, o) => s + o.totalPaise, 0);
         const due = c.orders.reduce((s, o) => s + Math.max(0, o.totalPaise - o.payments.reduce((p, x) => p + x.amountPaise, 0)), 0);
@@ -68,7 +66,6 @@ export async function GET(req: Request, ctx: RouteContext<"/api/admin/export/[ki
           c.gstin,
           c.type === "BULK" ? "Bulk" : "White label",
           c.paymentTerm?.name ?? "Default",
-          c.brands.map((b) => b.name).join("; "),
           c.orders.length,
           rupees(total),
           rupees(due),

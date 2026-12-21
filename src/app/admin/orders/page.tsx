@@ -131,7 +131,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
                             <StatusPill status={o.status as Status} />
                           </span>
                           <span className="text-[15px]">
-                            {o.customer.companyName} <span className="text-xs text-ink/60">· {o.brandName}</span>
+                            {o.customer.companyName}
                           </span>
                           <span className="text-sm text-ink/70">{itemsSummary(o.items)}</span>
                           <span className="flex justify-between text-sm">
@@ -170,7 +170,6 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
                               </Td>
                               <Td>
                                 {o.customer.companyName}
-                                <span className="group-data-[hide-brand]/cols:hidden block text-xs text-ink/60">{o.brandName}</span>
                               </Td>
                               <Td className="group-data-[hide-items]/cols:hidden text-sm">{itemsSummary(o.items)}</Td>
                               <Td className="group-data-[hide-value]/cols:hidden whitespace-nowrap text-right">{formatRupees(o.totalPaise)}</Td>

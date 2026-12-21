@@ -347,7 +347,7 @@ model Order {
   type             OrderType          @default(WHITE_LABEL)
   customerId       String
   customer         Customer           @relation(fields: [customerId], references: [id])
-  brandName        String
+  brandName        String? // no longer asked (2026-12); kept for older orders
   status           OrderStatus        @default(PLACED)
   // Payment term snapshot
   termName         String

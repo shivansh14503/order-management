@@ -32,7 +32,6 @@ const OrderInput = z.object({
     )
     .min(1, "Add at least one line")
     .max(20),
-  brandName: z.string().trim().min(1, "Enter the brand name for the label").max(80),
   billTo: BillTo,
   shipTo: ShipTo,
   notes: z.string().trim().max(1000).optional(),
@@ -90,16 +89,10 @@ export async function placeOrder(input: unknown): Promise<PlaceOrderResult> {
   const actor = { id: user.id, name: user.name };
   const order = await db.$transaction(async (tx) => {
     const number = await nextOrderNumber(tx);
-    await tx.customerBrand.upsert({
-      where: { customerId_name: { customerId, name: data.brandName } },
-      update: {},
-      create: { customerId, name: data.brandName },
-    });
     const created = await tx.order.create({
       data: {
         number,
         customerId,
-        brandName: data.brandName,
         termName: term.name,
         termType: term.type,
         advancePct: term.advancePct,
@@ -248,7 +241,6 @@ export async function placeBulkOrder(input: unknown): Promise<PlaceOrderResult> 
         number,
         type: "BULK",
         customerId,
-        brandName: "Bulk (no label)",
         status: "APPROVED",
         termName: term.name,
         termType: term.type,

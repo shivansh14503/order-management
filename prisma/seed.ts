@@ -191,7 +191,6 @@ async function seedUsers() {
           contactName: "Demo Partner",
           email: partnerEmail,
           paymentTermId: term?.id,
-          brands: { create: [{ name: "Demo Crunch" }] },
           addresses: {
             create: [{ label: "Warehouse", line1: "Plot 12, Sector 18", city: "Gurugram", state: "Haryana", pincode: "122015", isDefault: true }],
           },

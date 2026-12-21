@@ -29,7 +29,7 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
         <StatusPill status={order.status} className="text-sm" />
       </div>
       <p className="-mt-4 text-sm text-ink/70">
-        {order.brandName} · placed {formatDay(order.placedAt)}
+        Placed {formatDay(order.placedAt)}
       </p>
       <Flash ok={sp.ok} error={sp.error} />
       <StageTracker status={order.status} bulk={order.type === "BULK"} />

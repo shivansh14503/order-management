@@ -15,7 +15,7 @@ export default async function ProfilePage({ searchParams }: PageProps<"/portal/p
   const [user, sp] = await Promise.all([getCurrentUser(), searchParams]);
   const c = await db.customer.findUniqueOrThrow({
     where: { id: user!.customer!.id },
-    include: { addresses: { orderBy: { createdAt: "asc" } }, brands: { orderBy: { name: "asc" } }, paymentTerm: true },
+    include: { addresses: { orderBy: { createdAt: "asc" } }, paymentTerm: true },
   });
 
   return (
@@ -45,8 +45,6 @@ export default async function ProfilePage({ searchParams }: PageProps<"/portal/p
                 <dd>{formatPaise(c.creditLimitPaise)}</dd>
               </>
             ) : null}
-            <dt className="text-ink/70">Brands</dt>
-            <dd>{c.brands.map((b) => b.name).join(", ") || "None yet"}</dd>
           </dl>
           <p className="mt-4 text-sm">
             To change these details,{" "}

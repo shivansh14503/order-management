@@ -43,14 +43,12 @@ const trackIndex = (s: Step) => (s === "more" ? 2.5 : TRACK.findIndex((t) => t.k
  */
 export function OrderWizard({
   catalog,
-  brands,
   savedAddresses,
   party,
   termName,
   orderTerms,
 }: {
   catalog: Catalog;
-  brands: string[];
   savedAddresses: SavedAddress[];
   party: { billTo: BillToValue; shipTo: ShipToValue; source: "tally" | "profile" };
   termName: string;
@@ -60,7 +58,6 @@ export function OrderWizard({
   const [step, setStep] = useState<Step>("fruit");
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState<Line | null>(null);
-  const [brandName, setBrandName] = useState(brands[0] ?? "");
   const [billTo, setBillTo] = useState<BillToValue>(party.billTo);
   const [sameAsBilling, setSameAsBilling] = useState(sameAddress(party.billTo, party.shipTo));
   const [shipTo, setShipTo] = useState<ShipToValue>(party.shipTo);
@@ -135,7 +132,6 @@ export function OrderWizard({
     startTransition(async () => {
       const res = await placeOrder({
         lines: lines.map(({ productId, pouchId, fillGrams, quantity, artwork, placement }) => ({ productId, pouchId, fillGrams, quantity, artwork, placement })),
-        brandName,
         billTo,
         shipTo: shipping,
         notes,
@@ -327,20 +323,6 @@ export function OrderWizard({
           {step === "label" && draft && draftPouch ? (
             <section className="flex flex-col gap-5">
               <h2 className="text-[27px] text-leaf">3. Your label</h2>
-              <label className="flex flex-col gap-1">
-                <span className="text-xs uppercase tracking-[1px] text-ink/70">Brand on the label (for the whole order)</span>
-                <input
-                  list="brands"
-                  value={brandName}
-                  onChange={(e) => setBrandName(e.target.value)}
-                  className="min-h-[45px] rounded-field border border-ink bg-white px-5 outline-none focus:shadow-focus"
-                />
-                <datalist id="brands">
-                  {brands.map((b) => (
-                    <option key={b} value={b} />
-                  ))}
-                </datalist>
-              </label>
               <div className="leaf border border-mint bg-white p-5">
                 <h3 className="mb-1 text-[21px] text-ocean">
                   {product(draft.productId).name} · {displayName(draftPouch.code)} · {draft.fillGrams} g · {formatCount(draft.quantity)} pcs
@@ -355,7 +337,7 @@ export function OrderWizard({
                 />
               </div>
               <div className="flex flex-wrap gap-3">
-                <PrimaryButton disabled={!brandName.trim()} onClick={saveDraft}>
+                <PrimaryButton onClick={saveDraft}>
                   {draft.artwork ? "Add this fruit to the order" : "Add to order, I'll upload the label later"}
                 </PrimaryButton>
                 <SecondaryButton onClick={() => setStep("pouch")}>Back</SecondaryButton>
@@ -548,7 +530,7 @@ export function OrderWizard({
                 </div>
               </div>
               <p className="text-sm">
-                <b>Brand:</b> {brandName} · <b>Payment:</b> {termName}
+                <b>Payment:</b> {termName}
                 {notes ? (
                   <>
                     {" "}
