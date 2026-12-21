@@ -4,13 +4,12 @@ import { Check, Lock, Minus, Plus, SlidersHorizontal, Trash2 } from "lucide-reac
 import { useMemo, useState, useTransition } from "react";
 import { placeOrder } from "@/app/portal/orders/actions";
 import { ArtworkPicker, type UploadedFile } from "@/components/orders/artwork-picker";
-import { ProductPhoto } from "@/components/orders/product-photo";
+import { ProductCardBody, ProductPhoto, productCardClass } from "@/components/orders/product-photo";
 import { DEFAULT_PLACEMENT, PouchMockup, type Placement } from "@/components/orders/pouch-mockup";
 import type { Catalog, CatalogOption } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { formatCount, formatPaise } from "@/lib/format";
 import { BillTo, ShipTo, type BillToValue, type ShipToValue } from "@/lib/party";
-import { pastelStyle } from "@/lib/pastel";
 import { checkFillGrams, checkQuantity, gstEstimate, lineTotal, orderTotals, pricePerPiece } from "@/lib/pricing";
 import { shippingRateFor } from "@/lib/shipping";
 import { displayName } from "@/lib/sizes";
@@ -187,22 +186,15 @@ export function OrderWizard({
                       <button
                         type="button"
                         onClick={() => startFruit(p.id)}
-                        className={cn(
-                          "leaf relative flex aspect-square w-full flex-col items-center justify-end gap-1 overflow-hidden p-4 transition-transform hover:-translate-y-0.5",
-                        )}
-                        style={pastelStyle(p.pastel)}
+                        className={productCardClass}
                       >
-                        {p.imageUrl ? (
-                          <ProductPhoto src={p.imageUrl} name="" className="min-h-0 w-full flex-1 rounded-[14px]" />
-                        ) : (
-                          <ProductPhoto src={null} name={p.name} className="mb-auto mt-6" />
-                        )}
-                        <span className="font-display text-xl text-ocean">{p.name}</span>
-                        {p.description ? <span className="text-center text-xs text-ink/80">{p.description}</span> : null}
-                        <span className="text-xs">
-                          {p.ratePerKgPaise != null ? `${formatPaise(p.ratePerKgPaise)} / kg` : ""}
-                          {p.special ? " · your rate" : ""}
-                        </span>
+                        <ProductCardBody src={p.imageUrl} name={p.name}>
+                          {p.description ? <span className="text-xs text-ink/80">{p.description}</span> : null}
+                          <span className="text-xs font-bold">
+                            {p.ratePerKgPaise != null ? `${formatPaise(p.ratePerKgPaise)} / kg` : ""}
+                            {p.special ? " · your rate" : ""}
+                          </span>
+                        </ProductCardBody>
                       </button>
                     </li>
                   ))}
@@ -220,9 +212,7 @@ export function OrderWizard({
             <section className="leaf bg-mint-soft p-6">
               <h2 className="text-[27px] text-leaf">2. Pouch size, weight &amp; quantity</h2>
               <p className="mt-1 flex items-center gap-2 text-sm">
-                {product(draft.productId).imageUrl ? (
-                  <ProductPhoto src={product(draft.productId).imageUrl} name="" className="size-10 rounded-full bg-white object-cover" />
-                ) : null}
+                <ProductPhoto src={product(draft.productId).imageUrl} name="" className="size-10" />
                 {product(draft.productId).name}.{" "}
                 <button type="button" className="text-ocean underline" onClick={() => setStep("fruit")}>
                   Change fruit
@@ -358,7 +348,6 @@ export function OrderWizard({
                 <p className="mb-4 text-sm text-ink/70">Upload your label now, or later from the order page. Production starts once every label is approved.</p>
                 <ArtworkPicker
                   pouch={draftPouch}
-                  pastel={product(draft.productId).pastel}
                   caption={`${product(draft.productId).name} ${draftPouch.code} with your ${draftPouch.labelCode} label`}
                   value={draft.artwork}
                   placement={draft.placement}
@@ -504,7 +493,7 @@ export function OrderWizard({
                               widthIn={pc.widthIn}
                               heightIn={pc.heightIn}
                               zone={pc.zone}
-                              pastel={p.pastel}
+                              pouchImageUrl={pc.imageUrl}
                               imageUrl={l.artwork ? `/api/files/${l.artwork.key}` : null}
                               isPdf={l.artwork?.mime === "application/pdf"}
                               placement={l.placement}

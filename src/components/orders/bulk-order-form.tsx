@@ -4,14 +4,12 @@ import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { placeBulkOrder } from "@/app/portal/orders/actions";
-import { Snowflake } from "@/components/brand/snowflake";
 import { cn } from "@/lib/cn";
 import { formatCount, formatPaise } from "@/lib/format";
-import { pastelStyle } from "@/lib/pastel";
-import { ProductPhoto } from "@/components/orders/product-photo";
+import { ProductCardBody, productCardClass } from "@/components/orders/product-photo";
 import { checkBulkKg, gstEstimate, lineTotal, orderTotals } from "@/lib/pricing";
 
-type Product = { id: string; name: string; pastel: string; imageUrl: string | null; gstBps: number; bulkRatePerKgPaise: number };
+type Product = { id: string; name: string; imageUrl: string | null; gstBps: number; bulkRatePerKgPaise: number };
 type Address = { id: string; label: string; line1: string; city: string; state: string; pincode: string; isDefault: boolean };
 
 /** Per-kg ordering for bulk customers: no pouch, no label, no artwork step. */
@@ -68,16 +66,10 @@ export function BulkOrderForm({
                       type="button"
                       onClick={() => add(p.id)}
                       aria-pressed={added}
-                      className={cn("leaf flex w-full flex-col items-center gap-2 p-5", added && "ring-2 ring-leaf")}
-                      style={pastelStyle(p.pastel)}
+                      className={cn(productCardClass, added && "ring-2 ring-leaf")}
                     >
-                      {p.imageUrl ? (
-                        <ProductPhoto src={p.imageUrl} name="" className="aspect-square w-full rounded-[14px]" />
-                      ) : (
-                        <Snowflake className="size-10 text-leaf-deep/70" />
-                      )}
-                      <span className="font-display text-xl text-ocean">{p.name}</span>
-                      <span className="text-sm">{formatPaise(p.bulkRatePerKgPaise)} / kg</span>
+                      <ProductCardBody src={p.imageUrl} name={p.name} />
+                      <span className="text-xs font-bold">{formatPaise(p.bulkRatePerKgPaise)} / kg</span>
                       <span className="flex items-center gap-1 text-xs text-ocean">
                         {added ? "Added" : (
                           <>

@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { pouchImageSrc, productImageSrc } from "@/lib/product-image";
 import { advanceDuePaise, type Status } from "@/lib/workflow";
 
 /** Everything the order detail pages show. `customerId` scopes it to one partner. */
@@ -29,10 +30,11 @@ export async function getOrderView(id: string, customerId?: string) {
     const prod = products.find((x) => x.id === item.productId);
     return {
       ...item,
-      pastel: prod?.pastel ?? "banana",
+      imageUrl: prod ? productImageSrc(prod) : null,
       pouch: {
         widthIn: p?.widthIn ?? 4,
         heightIn: p?.heightIn ?? 6,
+        imageUrl: p ? pouchImageSrc(p) : null,
         zone: { x: p?.zoneX ?? 0.25, y: p?.zoneY ?? 0.3, w: p?.zoneW ?? 0.5, h: p?.zoneH ?? 0.45 },
         labelCode: item.labelCode ?? "",
         labelWidthIn: p?.labelSpec.widthIn ?? 2,

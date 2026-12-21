@@ -193,12 +193,10 @@ export function ArtworkBadge({ status }: { status: ArtworkRow["status"] }) {
 export function LatestArtwork({
   art,
   pouch,
-  pastel,
   caption,
 }: {
   art: ArtworkRow | undefined;
-  pouch: { widthIn: number; heightIn: number; zone: { x: number; y: number; w: number; h: number } };
-  pastel: string;
+  pouch: { widthIn: number; heightIn: number; zone: { x: number; y: number; w: number; h: number }; imageUrl?: string | null };
   caption: string;
 }) {
   return (
@@ -206,7 +204,7 @@ export function LatestArtwork({
       widthIn={pouch.widthIn}
       heightIn={pouch.heightIn}
       zone={pouch.zone}
-      pastel={pastel}
+      pouchImageUrl={pouch.imageUrl}
       imageUrl={art ? `/api/files/${art.fileKey}` : null}
       isPdf={art?.mimeType === "application/pdf"}
       placement={art ? { x: art.placeX, y: art.placeY, scale: art.scale } : undefined}

@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { PhotoInput } from "@/components/masters/photo-input";
 import { Input, Label, Select } from "@/components/ui/inputs";
+import { cn } from "@/lib/cn";
 import { defaultZone, fromInches, toInches, unitLabel, type SizeUnit } from "@/lib/sizes";
 
 type Zone = { x: number; y: number; w: number; h: number };
@@ -25,7 +27,10 @@ const pct = (n: number) => String(Math.round(n * 1000) / 10);
  * The label area can be dragged and resized on the drawing; it starts from the
  * label's real size on the pouch.
  */
-export function PouchShapeFields({ value, labels }: { value: PouchFormValue; labels: LabelOption[] }) {
+export function PouchShapeFields({ value, labels, photoUrl }: { value: PouchFormValue; labels: LabelOption[]; photoUrl?: string | null }) {
+  const [preview, setPreview] = useState<string | null>(null);
+  const [removed, setRemoved] = useState(false);
+  const photo = preview ?? (removed ? null : (photoUrl ?? null));
   const [unit, setUnit] = useState<SizeUnit>(value.unit);
   const [width, setWidth] = useState(value.widthIn ? String(fromInches(value.widthIn, value.unit)) : "");
   const [height, setHeight] = useState(value.heightIn ? String(fromInches(value.heightIn, value.unit)) : "");
@@ -143,11 +148,22 @@ export function PouchShapeFields({ value, labels }: { value: PouchFormValue; lab
         <div
           ref={face}
           data-testid="pouch-face"
-          className="relative w-full max-w-[260px] touch-none select-none rounded-b-[18px] border-2 border-ink/25 bg-gradient-to-r from-[#f4f4f2] via-white to-[#e9e9e6]"
+          className={cn(
+            "relative w-full max-w-[260px] touch-none select-none",
+            photo ? "bg-white" : "rounded-b-[18px] border-2 border-ink/25 bg-gradient-to-r from-[#f4f4f2] via-white to-[#e9e9e6]",
+          )}
           style={{ aspectRatio: sized ? `${w} / ${h}` : "4 / 6", maxHeight: 420 }}
         >
-          <div className="absolute inset-x-0 top-0 h-[7%] border-b-2 border-ink/20 bg-[#e4e4df]" aria-hidden />
-          <div className="absolute inset-x-2 top-[12%] border-t-4 border-dashed border-ink/15" aria-hidden />
+          {photo ? (
+            // Stretched to the pouch's size, exactly as partners see it under their label.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={photo} alt="Pouch photo" className="pointer-events-none absolute inset-0 size-full" draggable={false} />
+          ) : (
+            <>
+              <div className="absolute inset-x-0 top-0 h-[7%] border-b-2 border-ink/20 bg-[#e4e4df]" aria-hidden />
+              <div className="absolute inset-x-2 top-[12%] border-t-4 border-dashed border-ink/15" aria-hidden />
+            </>
+          )}
           <div
             data-testid="label-zone"
             onPointerDown={(e) => drag(e, "move")}
@@ -168,6 +184,23 @@ export function PouchShapeFields({ value, labels }: { value: PouchFormValue; lab
         <figcaption className="text-center text-xs text-ink/70">
           {sized ? `${w} × ${h} ${unitLabel(unit)} pouch` : "Enter the size to see the pouch"}. Partners see their label inside the blue box.
         </figcaption>
+        <PhotoInput
+          name="photo"
+          label={photoUrl ? "Replace the pouch photo" : "Pouch photo (optional)"}
+          onPreview={(u) => {
+            setPreview(u);
+            if (u) setRemoved(false);
+          }}
+          className="w-full max-w-[300px]"
+        />
+        <p className="max-w-[300px] text-center text-xs text-ink/70">
+          A straight-on photo of the empty pouch, cropped to its edges. Without one, partners see the drawn pouch.
+        </p>
+        {photoUrl && !preview ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="removePhoto" checked={removed} onChange={(e) => setRemoved(e.target.checked)} className="size-4 accent-leaf" /> Remove the photo
+          </label>
+        ) : null}
       </figure>
     </div>
   );

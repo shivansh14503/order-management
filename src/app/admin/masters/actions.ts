@@ -4,8 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { back, dateIST, int, optStr, paise, str } from "@/lib/forms";
-import { DEFAULT_TILE_COLOR, isHexColor } from "@/lib/pastel";
-import { defaultImageFor, isProductImageUrl } from "@/lib/product-images";
+import { removePouchImage, savePouchImage, saveProductImage } from "@/lib/image-upload";
 import { checkFillRange } from "@/lib/pricing";
 import { defaultSizeName, toInches, type SizeUnit } from "@/lib/sizes";
 import { INDIAN_STATES } from "@/lib/states";
@@ -108,19 +107,16 @@ export async function saveProduct(fd: FormData) {
   const here = id ? `${MASTERS}/products/${id}` : tabPath("products");
   const name = str(fd, "name");
   const gstPct = str(fd, "gstPct");
-  const colour = str(fd, "pastel");
-  const image = str(fd, "imageLink") || str(fd, "imageUrl");
+  const image = fd.get("image");
+  const photo = image instanceof File && image.size > 0 ? image : null;
   if (!name) back(here, { error: "Product name is required" });
   if (!/^\d+(\.\d{1,2})?$/.test(gstPct)) back(here, { error: "GST % must be a number like 5 or 12" });
-  if (image && !isProductImageUrl(image)) back(here, { error: "Photo must be one of the SnoBite photos or an https:// link" });
+  if (!id && !photo) back(here, { error: "Upload a photo of the product" });
   const data = {
     name,
     description: optStr(fd, "description"),
     hsnCode: optStr(fd, "hsnCode"),
     gstBps: Math.round(Number(gstPct) * 100),
-    pastel: isHexColor(colour) ? colour.toLowerCase() : DEFAULT_TILE_COLOR,
-    // A new product without a chosen photo gets the bundled one for its fruit, if any.
-    imageUrl: image || (id ? null : defaultImageFor(name)),
     sortOrder: int(fd, "sortOrder") ?? 0,
     active: fd.get("active") === "on",
   };
@@ -141,6 +137,10 @@ export async function saveProduct(fd: FormData) {
   } catch (e) {
     if (isUnique(e)) back(here, { error: `A product called ${name} already exists` });
     throw e;
+  }
+  if (photo) {
+    const err = await saveProductImage(productId, photo);
+    if (err) back(`${MASTERS}/products/${productId}`, { error: id ? err : `${name} added, but the photo wasn't saved: ${err}` });
   }
   refresh();
   back(`${MASTERS}/products/${productId}`, { ok: id ? `${name} saved` : `${name} added. Now set how much goes in each pouch.` });
@@ -181,8 +181,7 @@ export async function saveProductFills(fd: FormData) {
     }
     const grams = Number(raw);
     if (!Number.isInteger(grams) || grams <= 0 || grams > 100_000) back(here, { error: `${pouch.code}: enter whole grams, or leave empty` });
-    const modeRaw = str(fd, key("mode"));
-    const fillMode = modeRaw === "FIXED" ? ("FIXED" as const) : modeRaw === "ADJUSTABLE" ? ("ADJUSTABLE" as const) : null;
+    const fillMode = str(fd, key("mode")) === "ADJUSTABLE" ? ("ADJUSTABLE" as const) : ("FIXED" as const);
     let range: { minFillGrams: number | null; maxFillGrams: number | null; fillStepGrams: number | null } = {
       minFillGrams: null,
       maxFillGrams: null,
@@ -263,14 +262,6 @@ export async function savePouch(fd: FormData) {
   if (x == null || y == null || !w || !h || x + w > 1.0001 || y + h > 1.0001) {
     back(here, { error: "The label area must fit inside the pouch" });
   }
-  const fillMode = str(fd, "fillMode") === "ADJUSTABLE" ? ("ADJUSTABLE" as const) : ("FIXED" as const);
-  const minFillGrams = int(fd, "minFillGrams");
-  const maxFillGrams = int(fd, "maxFillGrams");
-  const fillStepGrams = int(fd, "fillStepGrams") || 5;
-  if (fillMode === "ADJUSTABLE") {
-    const err = checkFillRange(minFillGrams ?? 0, maxFillGrams ?? 0, fillStepGrams);
-    if (err) back(here, { error: err });
-  }
   const data = {
     code,
     type: optStr(fd, "type"),
@@ -285,12 +276,9 @@ export async function savePouch(fd: FormData) {
     zoneW: w,
     zoneH: h,
     active: fd.get("active") === "on",
-    fillMode,
-    minFillGrams,
-    maxFillGrams,
-    fillStepGrams,
     sortOrder: int(fd, "sortOrder") ?? 0,
   };
+  let pouchId = id;
   try {
     if (id) {
       await db.pouch.update({ where: { id }, data });
@@ -303,7 +291,7 @@ export async function savePouch(fd: FormData) {
       if (!from) back(here, { error: "Pick the date the rates start" });
       const last = await db.pouch.aggregate({ _max: { sortOrder: true } });
       const base = { effectiveFrom: from, createdById: user.id };
-      await db.pouch.create({
+      const created = await db.pouch.create({
         data: {
           ...data,
           sortOrder: int(fd, "sortOrder") ?? (last._max.sortOrder ?? 0) + 1,
@@ -311,10 +299,18 @@ export async function savePouch(fd: FormData) {
           shippingRates: { create: { ...base, ratePaise: shippingRate } },
         },
       });
+      pouchId = created.id;
     }
   } catch (e) {
     if (isUnique(e)) back(here, { error: `A pouch called ${code} already exists. Give this one a different name.` });
     throw e;
+  }
+  const photo = fd.get("photo");
+  if (photo instanceof File && photo.size > 0) {
+    const err = await savePouchImage(pouchId, photo);
+    if (err) back(`${MASTERS}/pouches/${pouchId}`, { error: `Pouch ${code} saved, but the photo wasn't: ${err}` });
+  } else if (fd.get("removePhoto") === "on") {
+    await removePouchImage(pouchId);
   }
   done("pouches", id ? `Pouch ${code} saved` : `Pouch ${code} added. Set its fill weights so partners can order it.`);
 }

@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Info } from "lucide-react";
 import { Snowflake } from "@/components/brand/snowflake";
-import { ProductPhoto } from "@/components/orders/product-photo";
+import { ProductCardBody, productCardClass } from "@/components/orders/product-photo";
 import { StatusPill } from "@/components/orders/status-pill";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -15,7 +15,7 @@ import { formatDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatPaise } from "@/lib/format";
 import { itemsSummary } from "@/lib/order-view";
-import { pastelStyle } from "@/lib/pastel";
+import { productImageSrc } from "@/lib/product-image";
 import { advanceDuePaise, isArtworkStage, type Status } from "@/lib/workflow";
 
 export const metadata: Metadata = { title: "My Orders" };
@@ -38,9 +38,9 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
   const filter = filters.find((f) => f.key === sp.f) ?? filters[0];
 
   const fruits = await db.product.findMany({
-    where: { active: true, imageUrl: { not: null }, fills: { some: {} } },
+    where: { active: true, fills: { some: {} }, rates: { some: {} } },
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    select: { id: true, name: true, pastel: true, imageUrl: true },
+    select: { id: true, name: true, imageUpdatedAt: true },
   });
   const orders = await db.order.findMany({
     where: { customerId },
@@ -125,9 +125,8 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
             <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
               {fruits.map((f) => (
                 <li key={f.id}>
-                  <Link href="/portal/orders/new" className="leaf flex flex-col items-center gap-2 overflow-hidden p-3 text-ink no-underline" style={pastelStyle(f.pastel)}>
-                    <ProductPhoto src={f.imageUrl} name="" className="aspect-square w-full rounded-[14px]" />
-                    <span className="font-display text-lg text-ocean">{f.name}</span>
+                  <Link href="/portal/orders/new" className={productCardClass}>
+                    <ProductCardBody src={productImageSrc(f)} name={f.name} />
                   </Link>
                 </li>
               ))}

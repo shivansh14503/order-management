@@ -9,8 +9,9 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th } from "@/components/ui/table";
 import { requirePageRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { pastelColor, pastelStyle } from "@/lib/pastel";
-import { BUNDLED_PRODUCT_IMAGES } from "@/lib/product-images";
+import { PhotoInput } from "@/components/masters/photo-input";
+import { ProductPhoto } from "@/components/orders/product-photo";
+import { productImageSrc } from "@/lib/product-image";
 import { displayName, sizeText } from "@/lib/sizes";
 import { deleteProduct, saveProduct, saveProductFills } from "../../actions";
 
@@ -25,7 +26,6 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
     db.orderItem.count({ where: { productId: id } }),
   ]);
   if (!p) notFound();
-  const bundled = BUNDLED_PRODUCT_IMAGES.some((i) => i.url === p.imageUrl);
 
   return (
     <div className="flex flex-col gap-6">
@@ -36,7 +36,7 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
 
       <LeafCard tone="white">
         <CardTitle>Details</CardTitle>
-        <form action={saveProduct} className="mt-4 flex flex-col gap-3">
+        <form action={saveProduct} encType="multipart/form-data" className="mt-4 flex flex-col gap-3">
           <input type="hidden" name="id" value={p.id} />
           <div className="flex flex-wrap items-end gap-3">
             <Label text="Name">
@@ -48,9 +48,6 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
             <Label text="GST %">
               <Input name="gstPct" defaultValue={String(p.gstBps / 100)} className="w-20" required />
             </Label>
-            <Label text="Tile colour">
-              <input type="color" name="pastel" defaultValue={pastelColor(p.pastel)} className="h-10 w-16 cursor-pointer rounded-field border border-ink bg-white p-1" />
-            </Label>
             {/* Order in lists is changed with the arrows on the Products tab. */}
             <input type="hidden" name="sortOrder" value={String(p.sortOrder)} />
             <label className="flex items-center gap-2 pb-2 text-sm">
@@ -61,27 +58,8 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
             <Input name="description" defaultValue={p.description ?? ""} maxLength={120} placeholder="Sweet, crunchy slices" />
           </Label>
           <div className="flex flex-wrap items-end gap-4">
-            <div className="grid size-24 shrink-0 place-items-center overflow-hidden rounded-field border border-ink/10" style={pastelStyle(p.pastel)}>
-              {p.imageUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={p.imageUrl} alt={`${p.name} photo`} className="size-full object-cover" />
-              ) : (
-                <span className="text-xs text-ink/60">No photo</span>
-              )}
-            </div>
-            <Label text="Photo partners see">
-              <Select name="imageUrl" defaultValue={bundled ? p.imageUrl! : ""} className="w-56">
-                <option value="">{p.imageUrl && !bundled ? "Own link (below)" : "No photo"}</option>
-                {BUNDLED_PRODUCT_IMAGES.map((i) => (
-                  <option key={i.url} value={i.url}>
-                    {i.label}
-                  </option>
-                ))}
-              </Select>
-            </Label>
-            <Label text="Or a link to another image (https)">
-              <Input name="imageLink" type="url" defaultValue={p.imageUrl && !bundled ? p.imageUrl : ""} placeholder="https://" className="w-72" />
-            </Label>
+            <ProductPhoto src={productImageSrc(p)} name={`${p.name} photo`} className="size-28" />
+            <PhotoInput label={p.imageUpdatedAt ? "Replace photo (optional)" : "Upload a photo"} />
           </div>
           <Button type="submit" className="w-fit">
             Save details
@@ -99,8 +77,8 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
       <LeafCard tone="mint">
         <CardTitle>Pouch sizes for {p.name}</CardTitle>
         <p className="mt-1 text-sm">
-          Enter the grams of {p.name} in each pouch it is sold in. Leave the weight empty to not sell it in that pouch. The weight rule normally comes from the pouch;
-          choose another here only if {p.name} should differ.
+          Enter the grams of {p.name} in each pouch it is sold in. Leave the weight empty to not sell it in that pouch. Fixed: partners always get that weight.
+          Partner chooses: partners pick a weight between the minimum and maximum, and the weight you enter is where the slider starts.
         </p>
         <form action={saveProductFills} className="mt-4 flex flex-col gap-4">
           <input type="hidden" name="productId" value={p.id} />
@@ -117,7 +95,6 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
               <tbody>
                 {pouches.map((pouch) => {
                   const f = p.fills.find((x) => x.pouchId === pouch.id);
-                  const pouchRule = pouch.fillMode === "ADJUSTABLE" ? `partner chooses ${pouch.minFillGrams}–${pouch.maxFillGrams} g` : "fixed";
                   return (
                     <tr key={pouch.id} className={pouch.active ? "" : "opacity-60"}>
                       <Td>
@@ -133,9 +110,8 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
                         </span>
                       </Td>
                       <Td>
-                        <Select name={`mode:${pouch.id}`} defaultValue={f?.fillMode ?? ""} aria-label={`Weight rule in ${pouch.code}`}>
-                          <option value="">Same as the pouch ({pouchRule})</option>
-                          <option value="FIXED">Fixed by SnoBite</option>
+                        <Select name={`mode:${pouch.id}`} defaultValue={f?.fillMode ?? "FIXED"} aria-label={`Weight rule in ${pouch.code}`}>
+                          <option value="FIXED">Fixed</option>
                           <option value="ADJUSTABLE">Partner chooses</option>
                         </Select>
                       </Td>

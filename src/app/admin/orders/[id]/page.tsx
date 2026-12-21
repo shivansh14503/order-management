@@ -79,7 +79,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
                   {latest ? <ArtworkBadge status={latest.status} /> : <span className="rounded-pill bg-pineapple px-3 py-0.5 text-xs">Waiting for the partner&apos;s label</span>}
                 </div>
                 <div className="grid gap-5 md:grid-cols-2">
-                  <LatestArtwork art={latest} pouch={item.pouch} pastel={item.pastel} caption={latest ? `Version ${latest.version} · ${latest.fileName}` : caption} />
+                  <LatestArtwork art={latest} pouch={item.pouch} caption={latest ? `Version ${latest.version} · ${latest.fileName}` : caption} />
                   <div className="flex flex-col gap-4">
                     {latest?.status === "PENDING" ? (
                       <form action={reviewArtwork} className="flex flex-col gap-3 rounded-field bg-mint-soft p-4">
