@@ -2,12 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/lib/auth";
+import { rateAt } from "@/lib/catalog";
 import { db } from "@/lib/db";
+import { formatPaise } from "@/lib/format";
 import { back, dateIST, int, optStr, paise, str } from "@/lib/forms";
 import { removePouchImage, savePouchImage, saveProductImage } from "@/lib/image-upload";
 import { checkFillRange } from "@/lib/pricing";
 import { defaultSizeName, toInches, type SizeUnit } from "@/lib/sizes";
 import { INDIAN_STATES } from "@/lib/states";
+import { volumeRatePerKg } from "@/lib/volume";
 
 const MASTERS = "/admin/masters";
 const tabPath = (tab: string) => `${MASTERS}?tab=${tab}`;
@@ -99,6 +102,50 @@ export async function deleteRate(fd: FormData) {
   done(tab, "Rate removed. Orders already placed are not changed.");
 }
 
+// ──────────────────────────── Quantity rates ────────────────────────────
+
+/** Adds or changes one quantity rate of a product: from this many pouches, a cheaper rate per kg. */
+export async function saveVolumeRate(fd: FormData) {
+  await requireRole("ADMIN");
+  const id = str(fd, "id");
+  const productId = str(fd, "productId");
+  const here = `${MASTERS}/products/${productId}`;
+  const minQty = int(fd, "minQty");
+  if (!minQty) back(here, { error: "Enter the number of pouches the cheaper rate starts from" });
+  const pouchId = optStr(fd, "pouchId");
+  const kinds = ["RATE", "AMOUNT_OFF", "PERCENT_OFF"] as const;
+  const kind = kinds.find((k) => k === str(fd, "kind")) ?? "RATE";
+  // Rupees become paise and percentages become basis points: both are the typed number × 100.
+  const value = paise(fd, "value");
+  if (!value) back(here, { error: kind === "PERCENT_OFF" ? "Enter the % off, like 5 or 7.5" : "Enter an amount in rupees, like 1100 or 50" });
+  if (kind === "PERCENT_OFF" && value >= 10_000) back(here, { error: "The % off must be less than 100" });
+
+  const product = await db.product.findUnique({ where: { id: productId }, include: { rates: true, volumeRates: true } });
+  if (!product) back(tabPath("products"), { error: "That product no longer exists" });
+  const standard = rateAt(product.rates, new Date())?.ratePerKgPaise;
+  if (standard != null) {
+    const rate = volumeRatePerKg({ kind, value }, standard);
+    if (rate <= 0) back(here, { error: `That takes the whole ${formatPaise(standard)} per kg off` });
+    if (rate >= standard) back(here, { error: `The rate must be lower than the standard ${formatPaise(standard)} per kg` });
+  }
+  if (product.volumeRates.some((v) => v.id !== id && v.minQty === minQty && v.pouchId === pouchId)) {
+    back(here, { error: `There is already a rate from ${minQty.toLocaleString("en-IN")} pouches. Change that one instead.` });
+  }
+  const data = { pouchId, minQty, kind, value };
+  if (id) await db.productVolumeRate.updateMany({ where: { id, productId }, data });
+  else await db.productVolumeRate.create({ data: { ...data, productId } });
+  refresh();
+  back(here, { ok: "Quantity rate saved. Orders already placed keep their old rate." });
+}
+
+export async function deleteVolumeRate(fd: FormData) {
+  await requireRole("ADMIN");
+  const productId = str(fd, "productId");
+  await db.productVolumeRate.deleteMany({ where: { id: str(fd, "id"), productId } });
+  refresh();
+  back(`${MASTERS}/products/${productId}`, { ok: "Quantity rate deleted" });
+}
+
 // ──────────────────────────── Products ────────────────────────────
 
 export async function saveProduct(fd: FormData) {
@@ -151,7 +198,7 @@ export async function deleteProduct(fd: FormData) {
   const id = str(fd, "id");
   const product = await db.product.findUnique({ where: { id } });
   if (!product) back(tabPath("products"), { error: "That product no longer exists" });
-  const used = await db.orderItem.count({ where: { productId: id } });
+  const used = await db.orderItem.count({ where: { productId: id, order: { isTest: false } } });
   if (used > 0) {
     back(`${MASTERS}/products/${id}`, {
       error: `${product.name} is on ${used} order line${used === 1 ? "" : "s"}, so it can't be deleted. Untick "Offered to partners" to hide it instead.`,
@@ -262,6 +309,10 @@ export async function savePouch(fd: FormData) {
   if (x == null || y == null || !w || !h || x + w > 1.0001 || y + h > 1.0001) {
     back(here, { error: "The label area must fit inside the pouch" });
   }
+  const [bx, by, bw, bh] = [pct("backZoneX"), pct("backZoneY"), pct("backZoneW"), pct("backZoneH")];
+  if (bx == null || by == null || !bw || !bh || bx + bw > 1.0001 || by + bh > 1.0001) {
+    back(here, { error: "The details and MRP area must fit inside the back of the pouch" });
+  }
   const data = {
     code,
     type: optStr(fd, "type"),
@@ -275,6 +326,10 @@ export async function savePouch(fd: FormData) {
     zoneY: y,
     zoneW: w,
     zoneH: h,
+    backZoneX: bx,
+    backZoneY: by,
+    backZoneW: bw,
+    backZoneH: bh,
     active: fd.get("active") === "on",
     sortOrder: int(fd, "sortOrder") ?? 0,
   };
@@ -305,12 +360,18 @@ export async function savePouch(fd: FormData) {
     if (isUnique(e)) back(here, { error: `A pouch called ${code} already exists. Give this one a different name.` });
     throw e;
   }
-  const photo = fd.get("photo");
-  if (photo instanceof File && photo.size > 0) {
-    const err = await savePouchImage(pouchId, photo);
-    if (err) back(`${MASTERS}/pouches/${pouchId}`, { error: `Pouch ${code} saved, but the photo wasn't: ${err}` });
-  } else if (fd.get("removePhoto") === "on") {
-    await removePouchImage(pouchId);
+  const sides = [
+    { side: "front", field: "photo", remove: "removePhoto" },
+    { side: "back", field: "backPhoto", remove: "removeBackPhoto" },
+  ] as const;
+  for (const { side, field, remove } of sides) {
+    const photo = fd.get(field);
+    if (photo instanceof File && photo.size > 0) {
+      const err = await savePouchImage(pouchId, side, photo);
+      if (err) back(`${MASTERS}/pouches/${pouchId}`, { error: `Pouch ${code} saved, but the ${side} photo wasn't: ${err}` });
+    } else if (fd.get(remove) === "on") {
+      await removePouchImage(pouchId, side);
+    }
   }
   done("pouches", id ? `Pouch ${code} saved` : `Pouch ${code} added. Set its fill weights so partners can order it.`);
 }
@@ -320,7 +381,7 @@ export async function deletePouch(fd: FormData) {
   const id = str(fd, "id");
   const pouch = await db.pouch.findUnique({ where: { id } });
   if (!pouch) back(tabPath("pouches"), { error: "That pouch no longer exists" });
-  const used = await db.orderItem.count({ where: { pouchId: id } });
+  const used = await db.orderItem.count({ where: { pouchId: id, order: { isTest: false } } });
   if (used > 0) {
     back(`${MASTERS}/pouches/${id}`, {
       error: `Pouch ${pouch.code} is on ${used} order line${used === 1 ? "" : "s"}, so it can't be deleted. Untick "Offered to partners" to hide it instead.`,

@@ -123,7 +123,7 @@ function DeleteButton({ action, id, label }: { action: (fd: FormData) => Promise
 async function ProductsTab() {
   const products = await db.product.findMany({
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    include: { rates: true, bulkRates: true, _count: { select: { fills: true } } },
+    include: { rates: true, bulkRates: true, _count: { select: { fills: true, volumeRates: true } } },
   });
   return (
     <>
@@ -167,6 +167,9 @@ async function ProductsTab() {
                     label={`${p.name} per kg`}
                     rows={p.rates.map((r) => ({ id: r.id, amount: r.ratePerKgPaise, effectiveFrom: r.effectiveFrom }))}
                   />
+                  <Link href={`/admin/masters/products/${p.id}#quantity-rates`} className="mt-1 block text-sm text-ocean">
+                    {p._count.volumeRates ? `${p._count.volumeRates} quantity rate${p._count.volumeRates === 1 ? "" : "s"}` : "Add a quantity rate"}
+                  </Link>
                 </Td>
                 <Td className="w-64">
                   <RateEditor
@@ -690,7 +693,7 @@ async function PriceCheck() {
         <Zap className="size-5 text-leaf-deep" aria-hidden /> Price per piece today
       </h2>
       <p className="text-sm text-ink/70">
-        Standard price from today&apos;s rates, before GST. Click a price to see how it is made up
+        Standard price for small orders, before any quantity rate, from today&apos;s rates, before GST. Click a price to see how it is made up
         {catalog.shipping.rules.length ? ". Shipping rules can change the shipping part for some orders" : ""}.
       </p>
       <div className="leaf mt-4 overflow-x-auto bg-white p-4">

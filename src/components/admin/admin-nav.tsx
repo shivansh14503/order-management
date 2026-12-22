@@ -5,6 +5,8 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   Boxes,
+  FlaskConical,
+  History,
   LayoutDashboard,
   Plug,
   Settings,
@@ -22,6 +24,8 @@ const icons: Record<AdminNavItem["icon"], LucideIcon> = {
   masters: Boxes,
   integrations: Plug,
   reports: BarChart3,
+  mrp: History,
+  testing: FlaskConical,
   settings: Settings,
 };
 

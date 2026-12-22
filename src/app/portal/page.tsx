@@ -43,7 +43,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
     select: { id: true, name: true, imageUpdatedAt: true },
   });
   const orders = await db.order.findMany({
-    where: { customerId },
+    where: { customerId, isTest: false },
     orderBy: { placedAt: "desc" },
     include: {
       items: { include: { artworks: { orderBy: { version: "desc" }, take: 1, include: { reviews: { orderBy: { createdAt: "desc" }, take: 1 } } } } },

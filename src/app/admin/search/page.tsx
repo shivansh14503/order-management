@@ -21,7 +21,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/admin/sea
   const [orders, customers] = q
     ? await Promise.all([
         db.order.findMany({
-          where: { OR: [{ number: contains }, { customer: { companyName: contains } }] },
+          where: { isTest: false, OR: [{ number: contains }, { customer: { companyName: contains } }] },
           orderBy: { placedAt: "desc" },
           take: 20,
           include: { customer: { select: { companyName: true } } },

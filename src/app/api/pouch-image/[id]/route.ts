@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
 /** A pouch photo, shown under partners' labels in the mockup. Not private. */
-export async function GET(_req: Request, ctx: RouteContext<"/api/pouch-image/[id]">) {
+export async function GET(req: Request, ctx: RouteContext<"/api/pouch-image/[id]">) {
   const { id } = await ctx.params;
-  const img = await db.pouchImage.findUnique({ where: { pouchId: id } });
+  const where = { pouchId: id };
+  const back = new URL(req.url).searchParams.get("side") === "back";
+  const img = back ? await db.pouchBackImage.findUnique({ where }) : await db.pouchImage.findUnique({ where });
   if (!img) return new NextResponse("Not found", { status: 404 });
   return new NextResponse(new Uint8Array(img.data), {
     headers: {

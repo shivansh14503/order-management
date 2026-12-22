@@ -33,6 +33,8 @@ export async function notifyOrder(event: NotifyEvent, orderId: string, extra: Re
       getSettings(),
     ]);
     if (!order) return;
+    // The team is trying the portal out: the partner must not hear about it.
+    if (order.isTest) return;
     const vars: Record<string, string> = {
       order_number: order.number,
       company: order.customer.companyName,

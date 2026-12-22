@@ -7,6 +7,7 @@ import { formatPaise } from "@/lib/format";
 import { back, dateIST, optStr, paise, str } from "@/lib/forms";
 import { notifyOrder } from "@/lib/notify";
 import { logStatus, outstandingPaise, paidPaise, syncArtworkStatus } from "@/lib/orders";
+import { removeFile } from "@/lib/storage";
 import { canCancel, dispatchBlocker, MANUAL_NEXT, productionBlocker, STATUS_LABEL, type Status } from "@/lib/workflow";
 
 const path = (id: string) => `/admin/orders/${id}`;
@@ -168,4 +169,16 @@ export async function cancelOrder(fd: FormData) {
   });
   refresh(orderId);
   back(path(orderId), { ok: "Order cancelled" });
+}
+
+/** Removes a test order and its files. Real orders can only be cancelled. */
+export async function deleteTestOrder(fd: FormData) {
+  await requireRole("ADMIN", "STAFF");
+  const id = str(fd, "orderId");
+  const order = await db.order.findFirst({ where: { id, isTest: true }, include: { items: { include: { artworks: { select: { fileKey: true } } } } } });
+  if (!order) back("/admin/testing", { error: "That test order no longer exists" });
+  await db.order.delete({ where: { id: order.id } });
+  await Promise.all(order.items.flatMap((i) => i.artworks).map((a) => removeFile(a.fileKey)));
+  revalidatePath("/admin/testing");
+  back("/admin/testing", { ok: `${order.number} deleted` });
 }

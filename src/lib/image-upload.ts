@@ -39,10 +39,19 @@ export async function saveProductImage(productId: string, file: File): Promise<s
   return null;
 }
 
-/** Stores a pouch's photo. Returns an error message, or null when saved. */
-export async function savePouchImage(pouchId: string, file: File): Promise<string | null> {
+export type PouchSide = "front" | "back";
+
+/** Stores the photo of one side of a pouch. Returns an error message, or null when saved. */
+export async function savePouchImage(pouchId: string, side: PouchSide, file: File): Promise<string | null> {
   const img = await prepare(file, "pouch");
   if ("error" in img) return img.error;
+  if (side === "back") {
+    await db.$transaction([
+      db.pouchBackImage.upsert({ where: { pouchId }, update: img, create: { pouchId, ...img } }),
+      db.pouch.update({ where: { id: pouchId }, data: { backImageUpdatedAt: new Date() } }),
+    ]);
+    return null;
+  }
   await db.$transaction([
     db.pouchImage.upsert({ where: { pouchId }, update: img, create: { pouchId, ...img } }),
     db.pouch.update({ where: { id: pouchId }, data: { imageUpdatedAt: new Date() } }),
@@ -50,6 +59,10 @@ export async function savePouchImage(pouchId: string, file: File): Promise<strin
   return null;
 }
 
-export async function removePouchImage(pouchId: string) {
+export async function removePouchImage(pouchId: string, side: PouchSide) {
+  if (side === "back") {
+    await db.$transaction([db.pouchBackImage.deleteMany({ where: { pouchId } }), db.pouch.update({ where: { id: pouchId }, data: { backImageUpdatedAt: null } })]);
+    return;
+  }
   await db.$transaction([db.pouchImage.deleteMany({ where: { pouchId } }), db.pouch.update({ where: { id: pouchId }, data: { imageUpdatedAt: null } })]);
 }

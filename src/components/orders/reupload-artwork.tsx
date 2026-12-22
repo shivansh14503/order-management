@@ -4,9 +4,9 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { uploadArtworkVersion } from "@/app/portal/orders/actions";
 import { ArtworkPicker, type PouchShape, type UploadedFile } from "./artwork-picker";
-import { DEFAULT_PLACEMENT, type Placement } from "./pouch-mockup";
+import { DEFAULT_PLACEMENT, type BackDetails, type Placement } from "./pouch-mockup";
 
-export function ReuploadArtwork({ orderItemId, pouch, caption }: { orderItemId: string; pouch: PouchShape; caption: string }) {
+export function ReuploadArtwork({ orderItemId, pouch, back }: { orderItemId: string; pouch: PouchShape; back: BackDetails }) {
   const [file, setFile] = useState<UploadedFile | null>(null);
   const [placement, setPlacement] = useState<Placement>(DEFAULT_PLACEMENT);
   const [error, setError] = useState<string | null>(null);
@@ -17,7 +17,7 @@ export function ReuploadArtwork({ orderItemId, pouch, caption }: { orderItemId: 
     <div className="flex flex-col gap-4">
       <ArtworkPicker
         pouch={pouch}
-        caption={caption}
+        back={back}
         value={file}
         placement={placement}
         onChange={(f, p) => {

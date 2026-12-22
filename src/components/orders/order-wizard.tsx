@@ -1,19 +1,20 @@
 "use client";
 
-import { Check, Lock, Minus, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Check, Lock, Minus, Plus, SlidersHorizontal, Trash2, TrendingDown } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { placeOrder } from "@/app/portal/orders/actions";
 import { ArtworkPicker, type UploadedFile } from "@/components/orders/artwork-picker";
 import { ProductCardBody, ProductPhoto, productCardClass } from "@/components/orders/product-photo";
-import { DEFAULT_PLACEMENT, PouchMockup, type Placement } from "@/components/orders/pouch-mockup";
-import type { Catalog, CatalogOption } from "@/lib/catalog";
+import { DEFAULT_PLACEMENT, PouchBackMockup, PouchMockup, type Placement } from "@/components/orders/pouch-mockup";
+import type { Catalog, CatalogOption, CatalogProduct } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { formatCount, formatPaise } from "@/lib/format";
 import { BillTo, ShipTo, type BillToValue, type ShipToValue } from "@/lib/party";
-import { checkFillGrams, checkQuantity, gstEstimate, lineTotal, orderTotals, pricePerPiece } from "@/lib/pricing";
-import { shippingRateFor } from "@/lib/shipping";
+import { linePrice, volumeInput } from "@/lib/line-price";
+import { checkFillGrams, checkMrp, checkQuantity, gstEstimate, lineTotal, orderTotals, rupeesToPaise } from "@/lib/pricing";
 import { displayName } from "@/lib/sizes";
 import { INDIAN_STATES } from "@/lib/states";
+import { nextVolumeOffer, volumeTiers } from "@/lib/volume";
 
 type Line = {
   productId: string;
@@ -22,7 +23,10 @@ type Line = {
   quantity: number;
   artwork: UploadedFile | null;
   placement: Placement;
+  /** MRP for the back of the pouch, in rupees as typed. Empty = give it later. */
+  mrp: string;
 };
+const mrpOf = (l: Line) => (checkMrp(rupeesToPaise(l.mrp)) ? null : rupeesToPaise(l.mrp));
 type SavedAddress = { id: string; label: string; line1: string; line2: string | null; city: string; state: string; pincode: string; phone: string | null };
 type Step = "fruit" | "pouch" | "label" | "more" | "party" | "review";
 
@@ -40,6 +44,7 @@ const trackIndex = (s: Step) => (s === "more" ? 2.5 : TRACK.findIndex((t) => t.k
  * fruit → pouch size, weight and quantity → the partner's label → "add another fruit?"
  * (loops back) → billing and shipping → review all lines → confirm.
  * Prices shown here are a preview; the server prices everything again.
+ * With `testCustomerId` the team is placing a test order as that partner.
  */
 export function OrderWizard({
   catalog,
@@ -47,12 +52,17 @@ export function OrderWizard({
   party,
   termName,
   orderTerms,
+  lastMrps,
+  testCustomerId = null,
 }: {
   catalog: Catalog;
   savedAddresses: SavedAddress[];
   party: { billTo: BillToValue; shipTo: ShipToValue; source: "tally" | "profile" };
   termName: string;
   orderTerms: string;
+  /** The MRP last used for a fruit, pouch and weight ("product:pouch:grams"), in paise. */
+  lastMrps: Record<string, number>;
+  testCustomerId?: string | null;
 }) {
   const products = catalog.products.filter((p) => p.options.length > 0);
   const [step, setStep] = useState<Step>("fruit");
@@ -71,17 +81,10 @@ export function OrderWizard({
   const pouch = (id: string) => catalog.pouches.find((p) => p.id === id)!;
   const option = (l: { productId: string; pouchId: string }) => product(l.productId).options.find((o) => o.pouchId === l.pouchId)!;
   const shipping = sameAsBilling ? toShip(billTo) : shipTo;
-  // Shipping per pouch can depend on the pouch, the quantity and where it ships to.
-  const priceFor = (o: CatalogOption, fillGrams: number, quantity: number) =>
-    pricePerPiece({
-      ...o.price,
-      fillGrams,
-      shippingRatePaise: shippingRateFor(
-        { pouchId: o.pouchId, quantity, state: shipping.state, standardRatePaise: pouch(o.pouchId).shippingRatePaise ?? o.price.shippingRatePaise },
-        catalog.shipping,
-      ).ratePaise,
-    });
-  const priceOf = (l: Line) => priceFor(option(l), l.fillGrams, l.quantity);
+  // The rate per kg can depend on the quantity, and shipping on the pouch, the quantity and where it ships to.
+  const priceFor = (p: CatalogProduct, o: CatalogOption, fillGrams: number, quantity: number) =>
+    linePrice({ fillGrams, quantity, state: shipping.state }, { product: p, option: o, pouch: pouch(o.pouchId) }, catalog.shipping);
+  const priceOf = (l: Line) => priceFor(product(l.productId), option(l), l.fillGrams, l.quantity);
 
   const priced = useMemo(
     () =>
@@ -99,20 +102,40 @@ export function OrderWizard({
   const draftPouch = draft ? pouch(draft.pouchId) : null;
   const qtyError = draft && draftPouch ? checkQuantity(draft.quantity, draftPouch) : null;
   const fillError = draft ? checkFillGrams(draft.fillGrams, option(draft).rule) : null;
+  const mrpError = draft?.mrp.trim() ? checkMrp(rupeesToPaise(draft.mrp)) : null;
+  // Quantity rates for the chosen pouch, and what ordering a little more would save.
+  const tiers = draft && draftPouch ? volumeTiers(volumeInput(product(draft.productId), option(draft)), draftPouch) : [];
+  const offer =
+    draft && !qtyError && !fillError
+      ? nextVolumeOffer(draft.quantity, tiers, (q) => priceFor(product(draft.productId), option(draft), draft.fillGrams, q).unitPricePaise)
+      : null;
+  const usualRate = draft ? option(draft).price.ratePerKgPaise : 0;
+  const draftSaving =
+    draft && draftPrice && !qtyError && draftPrice.ratePerKgPaise < usualRate
+      ? (Math.round((draft.fillGrams * usualRate) / 1000) - draftPrice.fruitPaise) * draft.quantity
+      : 0;
 
   function startFruit(productId: string) {
     const p = product(productId);
     const o = p.options[0];
-    setDraft({ productId, pouchId: o.pouchId, fillGrams: o.fillGrams, quantity: pouch(o.pouchId).minQty, artwork: null, placement: DEFAULT_PLACEMENT });
+    setDraft({ productId, pouchId: o.pouchId, fillGrams: o.fillGrams, quantity: pouch(o.pouchId).minQty, artwork: null, placement: DEFAULT_PLACEMENT, mrp: "" });
     setStep("pouch");
   }
 
   function pickPouch(o: CatalogOption) {
-    setDraft((d) => d && { ...d, pouchId: o.pouchId, fillGrams: o.fillGrams, quantity: Math.max(d.quantity, pouch(o.pouchId).minQty) });
+    setDraft((d) => d && { ...d, pouchId: o.pouchId, fillGrams: o.fillGrams, mrp: d.pouchId === o.pouchId ? d.mrp : "", quantity: Math.max(d.quantity, pouch(o.pouchId).minQty) });
+  }
+
+  function toLabel() {
+    if (!draft) return;
+    // Start from the MRP last used for this fruit, pouch and weight, unless one is typed already.
+    const last = lastMrps[`${draft.productId}:${draft.pouchId}:${draft.fillGrams}`];
+    if (!draft.mrp && last != null) setDraft({ ...draft, mrp: String(last / 100) });
+    setStep("label");
   }
 
   function saveDraft() {
-    if (!draft) return;
+    if (!draft || mrpError) return;
     setLines((ls) => [...ls, draft]);
     setDraft(null);
     setStep("more");
@@ -131,12 +154,20 @@ export function OrderWizard({
     setError(null);
     startTransition(async () => {
       const res = await placeOrder({
-        lines: lines.map(({ productId, pouchId, fillGrams, quantity, artwork, placement }) => ({ productId, pouchId, fillGrams, quantity, artwork, placement })),
+        lines: lines.map((l) => ({
+          productId: l.productId,
+          pouchId: l.pouchId,
+          fillGrams: l.fillGrams,
+          quantity: l.quantity,
+          artwork: l.artwork,
+          placement: l.placement,
+          mrpPaise: mrpOf(l),
+        })),
         billTo,
         shipTo: shipping,
         notes,
         acceptTerms: accept,
-      });
+      }, testCustomerId);
       if (res?.error) setError(res.error);
     });
   }
@@ -167,7 +198,7 @@ export function OrderWizard({
         })}
       </ol>
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex flex-col gap-6">
           {step === "fruit" ? (
             <section className="leaf bg-mint-soft p-6">
@@ -190,6 +221,11 @@ export function OrderWizard({
                             {p.ratePerKgPaise != null ? `${formatPaise(p.ratePerKgPaise)} / kg` : ""}
                             {p.special ? " · your rate" : ""}
                           </span>
+                          {p.options.some((o) => volumeTiers(volumeInput(p, o), pouch(o.pouchId)).length > 1) ? (
+                            <span className="flex items-center gap-1 text-xs text-leaf-deep">
+                              <TrendingDown className="size-3" aria-hidden /> Order more, pay less
+                            </span>
+                          ) : null}
                         </ProductCardBody>
                       </button>
                     </li>
@@ -240,7 +276,7 @@ export function OrderWizard({
                             <span className="flex items-center gap-1 rounded-pill bg-white/80 px-2 py-0.5 text-xs">
                               <SlidersHorizontal className="size-3" aria-hidden /> You choose the weight
                             </span>
-                            <span className="text-sm font-bold text-leaf-deep">from {formatPaise(priceFor(o, o.rule.minGrams, Math.max(draft.quantity, pc.minQty)).unitPricePaise)} / piece</span>
+                            <span className="text-sm font-bold text-leaf-deep">from {formatPaise(priceFor(product(draft.productId), o, o.rule.minGrams, Math.max(draft.quantity, pc.minQty)).unitPricePaise)} / piece</span>
                           </>
                         ) : (
                           <>
@@ -248,7 +284,7 @@ export function OrderWizard({
                             <span className="flex items-center gap-1 rounded-pill bg-white/80 px-2 py-0.5 text-xs">
                               <Lock className="size-3" aria-hidden /> Fill set by SnoBite
                             </span>
-                            <span className="text-sm font-bold text-leaf-deep">{formatPaise(priceFor(o, o.fillGrams, Math.max(draft.quantity, pc.minQty)).unitPricePaise)} / piece</span>
+                            <span className="text-sm font-bold text-leaf-deep">{formatPaise(priceFor(product(draft.productId), o, o.fillGrams, Math.max(draft.quantity, pc.minQty)).unitPricePaise)} / piece</span>
                           </>
                         )}
                       </button>
@@ -273,7 +309,7 @@ export function OrderWizard({
                       max={rule.maxGrams}
                       step={rule.stepGrams}
                       value={draft.fillGrams}
-                      onChange={(e) => setDraft({ ...draft, fillGrams: Number(e.target.value) })}
+                      onChange={(e) => setDraft({ ...draft, fillGrams: Number(e.target.value), mrp: "" })}
                       className="mt-2 w-full accent-leaf"
                     />
                     <div className="flex justify-between text-xs text-ink/60">
@@ -314,7 +350,42 @@ export function OrderWizard({
                   {qtyError ?? `Minimum ${formatCount(draftPouch.minQty)} pouches, in multiples of ${draftPouch.qtyStep}`}
                 </span>
               </div>
-              <PrimaryButton className="mt-6" disabled={!!qtyError || !!fillError} onClick={() => setStep("label")}>
+              {tiers.length > 1 ? (
+                <div className="mt-5 rounded-field border border-ink/10 bg-white px-5 py-4" data-testid="volume-rates">
+                  <h3 className="text-xs uppercase tracking-[1px] text-ink/70">Order more, pay less per kg</h3>
+                  <ul className="mt-2 flex flex-wrap gap-2 text-sm">
+                    {tiers.map((t, i) => {
+                      const current = draft.quantity >= t.fromQty && (!tiers[i + 1] || draft.quantity < tiers[i + 1].fromQty);
+                      return (
+                        <li key={t.fromQty} aria-current={current || undefined} className={cn("rounded-pill px-4 py-1.5", current ? "bg-leaf text-white" : "bg-mint-soft")}>
+                          {formatCount(t.fromQty)}+ pouches: <b>{formatPaise(t.ratePerKgPaise)}/kg</b>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <div aria-live="polite">
+                    {draftSaving > 0 ? (
+                      <p className="mt-3 text-sm text-leaf-deep">
+                        You&apos;re saving <b>{formatPaise(draftSaving)}</b> with this quantity.
+                      </p>
+                    ) : null}
+                    {offer ? (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-field bg-pineapple px-5 py-3" data-testid="volume-offer">
+                        <p className="text-[15px]">
+                          Add <b>{formatCount(offer.extra)} more</b> and save <b>{formatPaise(offer.savingPaise)}</b> on {formatCount(offer.quantity)} pouches.
+                          <span className="block text-sm text-ink/70">
+                            {formatPaise(draftPrice.unitPricePaise)} per piece becomes {formatPaise(offer.unitPricePaise)}.
+                          </span>
+                        </p>
+                        <SecondaryButton className="bg-white py-2! text-sm" onClick={() => setDraft({ ...draft, quantity: offer.quantity })}>
+                          Make it {formatCount(offer.quantity)}
+                        </SecondaryButton>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+              <PrimaryButton className="mt-6" disabled={!!qtyError || !!fillError} onClick={toLabel}>
                 Continue to your label
               </PrimaryButton>
             </section>
@@ -330,14 +401,30 @@ export function OrderWizard({
                 <p className="mb-4 text-sm text-ink/70">Upload your label now, or later from the order page. Production starts once every label is approved.</p>
                 <ArtworkPicker
                   pouch={draftPouch}
-                  caption={`${product(draft.productId).name} ${draftPouch.code} with your ${draftPouch.labelCode} label`}
+                  back={{ productName: product(draft.productId).name, fillGrams: draft.fillGrams, mrpPaise: mrpOf(draft) }}
                   value={draft.artwork}
                   placement={draft.placement}
-                  onChange={(artwork, placement) => setDraft({ ...draft, artwork, placement })}
-                />
+                  onChange={(artwork, placement) => setDraft((d) => d && { ...d, artwork, placement })}
+                >
+                  <label className="flex flex-col gap-1 rounded-field border border-ink/10 bg-white px-5 py-4">
+                    <span className="font-bold">MRP to print on the back (₹)</span>
+                    <input
+                      value={draft.mrp}
+                      onChange={(e) => setDraft({ ...draft, mrp: e.target.value })}
+                      inputMode="decimal"
+                      placeholder="99"
+                      aria-invalid={mrpError ? true : undefined}
+                      aria-describedby="mrp-note"
+                      className="min-h-[45px] rounded-field border border-ink bg-white px-4 text-lg outline-none focus:shadow-focus"
+                    />
+                    <span id="mrp-note" className={cn("text-sm", mrpError ? "text-danger" : "text-ink/70")}>
+                      {mrpError ?? "The price of one pouch to your customers, including taxes. You can also add it later from the order page."}
+                    </span>
+                  </label>
+                </ArtworkPicker>
               </div>
               <div className="flex flex-wrap gap-3">
-                <PrimaryButton onClick={saveDraft}>
+                <PrimaryButton onClick={saveDraft} disabled={!!mrpError}>
                   {draft.artwork ? "Add this fruit to the order" : "Add to order, I'll upload the label later"}
                 </PrimaryButton>
                 <SecondaryButton onClick={() => setStep("pouch")}>Back</SecondaryButton>
@@ -356,7 +443,7 @@ export function OrderWizard({
                   <li key={i} className="flex flex-wrap items-center justify-between gap-3 rounded-field bg-white px-4 py-3 text-sm">
                     <span>
                       <b>{product(l.productId).name}</b> · {displayName(pouch(l.pouchId).code)} · {l.fillGrams} g × {formatCount(l.quantity)}
-                      <span className="block text-xs text-ink/60">{l.artwork ? `Label: ${l.artwork.name}` : "Label: upload later"}</span>
+                      <span className="block text-xs text-ink/60">{l.artwork ? `Label: ${l.artwork.name}` : "Label: upload later"} · {mrpText(l)}</span>
                     </span>
                     <span className="flex items-center gap-2">
                       {formatPaise(l.total)}
@@ -455,13 +542,13 @@ export function OrderWizard({
                 <table className="w-full text-left text-sm">
                   <thead className="text-xs uppercase tracking-[1px] text-ink/60">
                     <tr className="border-b border-ink/10">
-                      <th className="px-4 py-3 font-normal">Label</th>
-                      <th className="px-4 py-3 font-normal">Fruit</th>
-                      <th className="px-4 py-3 font-normal">Pouch</th>
-                      <th className="px-4 py-3 font-normal">Weight</th>
-                      <th className="px-4 py-3 font-normal">Qty</th>
-                      <th className="px-4 py-3 font-normal">Per piece</th>
-                      <th className="px-4 py-3 text-right font-normal">Total</th>
+                      <th className="px-3 py-3 font-normal">Front and back</th>
+                      <th className="px-3 py-3 font-normal">Fruit</th>
+                      <th className="px-3 py-3 font-normal">Pouch</th>
+                      <th className="px-3 py-3 font-normal">Qty</th>
+                      <th className="px-3 py-3 font-normal">MRP</th>
+                      <th className="px-3 py-3 font-normal">Per piece</th>
+                      <th className="px-3 py-3 text-right font-normal">Total</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -470,7 +557,7 @@ export function OrderWizard({
                       const pc = pouch(l.pouchId);
                       return (
                         <tr key={i} className="border-b border-ink/5 align-middle">
-                          <td className="w-24 px-4 py-2">
+                          <td className="flex gap-2 px-3 py-2">
                             <PouchMockup
                               widthIn={pc.widthIn}
                               heightIn={pc.heightIn}
@@ -479,40 +566,50 @@ export function OrderWizard({
                               imageUrl={l.artwork ? `/api/files/${l.artwork.key}` : null}
                               isPdf={l.artwork?.mime === "application/pdf"}
                               placement={l.placement}
-                              className="w-16"
+                              className="w-20 p-1.5!"
+                            />
+                            <PouchBackMockup
+                              widthIn={pc.widthIn}
+                              heightIn={pc.heightIn}
+                              back={pc.back}
+                              details={{ productName: p.name, fillGrams: l.fillGrams, mrpPaise: mrpOf(l) }}
+                              className="w-20 p-1.5!"
                             />
                           </td>
-                          <td className="px-4 py-2 font-bold">
+                          <td className="px-3 py-2 font-bold">
                             {p.name}
                             <span className="block text-xs font-normal text-ink/60">{l.artwork ? l.artwork.name : "Label: upload later"}</span>
                           </td>
-                          <td className="px-4 py-2">{displayName(pc.code)}</td>
-                          <td className="px-4 py-2">{l.fillGrams} g</td>
-                          <td className="px-4 py-2">{formatCount(l.quantity)}</td>
-                          <td className="px-4 py-2">{formatPaise(l.price.unitPricePaise)}</td>
-                          <td className="px-4 py-2 text-right">{formatPaise(l.total)}</td>
+                          <td className="whitespace-nowrap px-3 py-2">
+                            {displayName(pc.code)}
+                            <span className="block text-xs text-ink/60">{l.fillGrams} g</span>
+                          </td>
+                          <td className="px-3 py-2">{formatCount(l.quantity)}</td>
+                          <td className="px-3 py-2">{mrpOf(l) != null ? formatPaise(mrpOf(l)!) : "Later"}</td>
+                          <td className="px-3 py-2">{formatPaise(l.price.unitPricePaise)}</td>
+                          <td className="px-3 py-2 text-right">{formatPaise(l.total)}</td>
                         </tr>
                       );
                     })}
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td colSpan={6} className="px-4 pt-3 text-right">
+                      <td colSpan={6} className="px-3 pt-3 text-right">
                         Subtotal
                       </td>
-                      <td className="px-4 pt-3 text-right">{formatPaise(totals.subtotalPaise)}</td>
+                      <td className="px-3 pt-3 text-right">{formatPaise(totals.subtotalPaise)}</td>
                     </tr>
                     <tr>
-                      <td colSpan={6} className="px-4 text-right text-ink/70">
+                      <td colSpan={6} className="px-3 text-right text-ink/70">
                         GST (estimate, on invoice)
                       </td>
-                      <td className="px-4 text-right text-ink/70">{formatPaise(gstTotal)}</td>
+                      <td className="px-3 text-right text-ink/70">{formatPaise(gstTotal)}</td>
                     </tr>
                     <tr>
-                      <td colSpan={6} className="px-4 pb-3 text-right font-bold">
+                      <td colSpan={6} className="px-3 pb-3 text-right font-bold">
                         Estimated total
                       </td>
-                      <td className="px-4 pb-3 text-right font-bold text-leaf-deep">{formatPaise(totals.totalPaise)}</td>
+                      <td className="px-3 pb-3 text-right font-bold text-leaf-deep">{formatPaise(totals.totalPaise)}</td>
                     </tr>
                   </tfoot>
                 </table>
@@ -615,6 +712,11 @@ export function OrderWizard({
       </div>
     </div>
   );
+}
+
+function mrpText(l: Line) {
+  const paise = mrpOf(l);
+  return paise != null ? `MRP ${formatPaise(paise)}` : "MRP: add later";
 }
 
 function toShip(b: BillToValue): ShipToValue {

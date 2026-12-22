@@ -93,7 +93,10 @@ Uploads that never become part of an order stay under `tmp/`. Add a lifecycle ru
 | Order workflow and payment gates (tested) | `src/lib/workflow.ts` |
 | Price list per customer at a date | `src/lib/catalog.ts` |
 | Partner order wizard (one fruit at a time, adjustable weight, billing and shipping) | `src/components/orders/order-wizard.tsx`, `src/app/portal/orders/actions.ts` |
-| Pouch mockup | `src/components/orders/pouch-mockup.tsx` |
+| Quantity rates and the "order more, save" hint (tested) | `src/lib/volume.ts`, `src/lib/line-price.ts` |
+| MRP per order line and its change log | `src/lib/mrp.ts`, `/admin/mrp-log` |
+| Test orders (`Order.isTest`: filter it out of anything that counts real orders) | `src/components/orders/new-order.tsx`, `/admin/testing` |
+| Pouch mockup, front and back | `src/components/orders/pouch-mockup.tsx` |
 | Admin orders, artwork review, payments, dispatch | `src/app/admin/orders` |
 | Masters (rates with history, fills, terms) | `src/app/admin/masters` |
 | Alerts, templates, delivery log | `src/lib/notify.ts`, `src/lib/integrations.ts`, `src/app/admin/integrations` |

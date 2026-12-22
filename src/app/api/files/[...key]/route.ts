@@ -14,7 +14,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/files/[...key]"
     if (key.startsWith(`tmp/${user.id}/`)) allowed = true;
     else {
       const art = await db.artwork.findFirst({
-        where: { fileKey: key, orderItem: { order: { customerId: user.customer!.id } } },
+        where: { fileKey: key, orderItem: { order: { customerId: user.customer!.id, isTest: false } } },
         select: { id: true },
       });
       allowed = art != null;

@@ -3,7 +3,7 @@ import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PouchShapeFields } from "@/components/masters/pouch-form";
-import { pouchImageSrc } from "@/lib/product-image";
+import { pouchBackImageSrc, pouchImageSrc } from "@/lib/product-image";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { Input, Label, todayIST } from "@/components/ui/inputs";
@@ -23,7 +23,7 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
   const [pouch, labels, used] = await Promise.all([
     isNew ? null : db.pouch.findUnique({ where: { id } }),
     db.labelSpec.findMany({ orderBy: { code: "asc" } }),
-    isNew ? 0 : db.orderItem.count({ where: { pouchId: id } }),
+    isNew ? 0 : db.orderItem.count({ where: { pouchId: id, order: { isTest: false } } }),
   ]);
   if (!isNew && !pouch) notFound();
 
@@ -57,8 +57,10 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
                 heightIn: pouch?.heightIn ?? null,
                 labelSpecId: pouch?.labelSpecId ?? "",
                 zone: pouch ? { x: pouch.zoneX, y: pouch.zoneY, w: pouch.zoneW, h: pouch.zoneH } : null,
+                backZone: pouch ? { x: pouch.backZoneX, y: pouch.backZoneY, w: pouch.backZoneW, h: pouch.backZoneH } : null,
               }}
               photoUrl={pouch ? pouchImageSrc(pouch) : null}
+              backPhotoUrl={pouch ? pouchBackImageSrc(pouch) : null}
               labels={labels.map((l) => ({ id: l.id, code: l.code, widthIn: l.widthIn, heightIn: l.heightIn, size: sizeText(l.widthIn, l.heightIn, l.unit) }))}
             />
           </div>

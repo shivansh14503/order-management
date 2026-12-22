@@ -9,6 +9,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th } from "@/components/ui/table";
 import { requirePageRole } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { rateAt } from "@/lib/catalog";
+import { VolumeRatesCard } from "@/components/masters/volume-rates";
 import { PhotoInput } from "@/components/masters/photo-input";
 import { ProductPhoto } from "@/components/orders/product-photo";
 import { productImageSrc } from "@/lib/product-image";
@@ -21,9 +23,9 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
   await requirePageRole("ADMIN");
   const { id } = await params;
   const [p, pouches, used] = await Promise.all([
-    db.product.findUnique({ where: { id }, include: { fills: true } }),
+    db.product.findUnique({ where: { id }, include: { fills: true, rates: true, volumeRates: { orderBy: [{ minQty: "asc" }, { createdAt: "asc" }] } } }),
     db.pouch.findMany({ orderBy: [{ sortOrder: "asc" }, { code: "asc" }] }),
-    db.orderItem.count({ where: { productId: id } }),
+    db.orderItem.count({ where: { productId: id, order: { isTest: false } } }),
   ]);
   if (!p) notFound();
 
@@ -73,6 +75,8 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
           .
         </p>
       </LeafCard>
+
+      <VolumeRatesCard product={p} standardPaise={rateAt(p.rates, new Date())?.ratePerKgPaise ?? null} rates={p.volumeRates} pouches={pouches} />
 
       <LeafCard tone="mint">
         <CardTitle>Pouch sizes for {p.name}</CardTitle>

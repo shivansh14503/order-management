@@ -6,6 +6,7 @@ import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { back, dateIST, optStr, paise, str } from "@/lib/forms";
 import { GSTIN_RE as GSTIN } from "@/lib/party";
+import { readParties, saveParties } from "@/lib/party-save";
 import { hashPassword } from "@/lib/password";
 
 /** The customer page, on the tab the form was sent from (hidden "tab" field). */
@@ -44,7 +45,13 @@ export async function createCustomer(fd: FormData) {
   await requireRole("ADMIN", "STAFF");
   const data = customerFields(fd, "/admin/customers?add=1");
   const defaultTerm = data.paymentTermId ? null : await db.paymentTerm.findFirst({ where: { isDefault: true } });
-  const c = await db.customer.create({ data: { ...data, paymentTermId: data.paymentTermId ?? defaultTerm?.id } });
+  const parties = readParties(fd);
+  if ("error" in parties) back("/admin/customers?add=1", { error: parties.error });
+  const c = await db.$transaction(async (tx) => {
+    const created = await tx.customer.create({ data: { ...data, paymentTermId: data.paymentTermId ?? defaultTerm?.id } });
+    await saveParties(tx, created.id, parties);
+    return created;
+  });
   revalidate("/admin/customers");
   redirect(`/admin/customers/${c.id}?tab=access&ok=${encodeURIComponent("Customer added. Create their login here.")}`);
 }
@@ -56,6 +63,18 @@ export async function updateCustomer(fd: FormData) {
   await db.customer.update({ where: { id }, data: { ...customerFields(fd, path), active: fd.get("active") === "on" } });
   revalidate(path);
   back(path, { ok: "Details saved" });
+}
+
+/** The customer's bill-to and default ship-to, which checkout starts with. */
+export async function updateParties(fd: FormData) {
+  await requireRole("ADMIN", "STAFF");
+  const customerId = str(fd, "customerId");
+  const path = customerPath(fd, customerId);
+  const parties = readParties(fd);
+  if ("error" in parties) back(path, { error: parties.error });
+  await db.$transaction((tx) => saveParties(tx, customerId, parties));
+  revalidate(path);
+  back(path, { ok: "Bill to and ship to saved" });
 }
 
 export async function addAddress(fd: FormData) {
@@ -75,7 +94,7 @@ export async function addAddress(fd: FormData) {
   if (!data.line1 || !data.city || !data.state || !/^\d{6}$/.test(data.pincode)) {
     back(path, { error: "Address needs a street, city, state and a 6-digit PIN code" });
   }
-  const count = await db.address.count({ where: { customerId } });
+  const count = await db.address.count({ where: { customerId, isDefault: true } });
   await db.address.create({ data: { ...data, customerId, isDefault: count === 0 } });
   revalidate(path);
   back(path, { ok: "Address added" });

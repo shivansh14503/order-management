@@ -55,13 +55,14 @@ export default async function ProfilePage({ searchParams }: PageProps<"/portal/p
           </p>
         </LeafCard>
         <LeafCard tone="white">
-          <CardTitle>Delivery addresses</CardTitle>
+          <CardTitle>Addresses</CardTitle>
           <ul className="mt-3 flex flex-col gap-3">
             {c.addresses.map((a) => (
               <li key={a.id} className="leaf flex justify-between gap-3 bg-mint-soft p-4 text-sm">
                 <span>
                   <b>{a.label}</b>
-                  {a.isDefault ? <span className="ml-2 rounded-pill bg-mint px-2 text-xs">Default</span> : null}
+                  {a.isDefault ? <span className="ml-2 rounded-pill bg-mint px-2 text-xs">Ship to</span> : null}
+                  {a.isBilling ? <span className="ml-2 rounded-pill bg-mint px-2 text-xs">Bill to</span> : null}
                   <span className="block">
                     {a.line1}
                     {a.line2 ? `, ${a.line2}` : ""}, {a.city}, {a.state} {a.pincode}

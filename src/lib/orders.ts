@@ -7,15 +7,16 @@ import { statusFromArtwork, type ArtworkState, type Status } from "@/lib/workflo
 type Tx = Prisma.TransactionClient;
 type Actor = { id: string; name: string } | null;
 
-export async function nextOrderNumber(tx: Tx, type: "WHITE_LABEL" | "BULK" = "WHITE_LABEL"): Promise<string> {
+export async function nextOrderNumber(tx: Tx, type: "WHITE_LABEL" | "BULK" = "WHITE_LABEL", isTest = false): Promise<string> {
   const { orderPrefix, bulkPrefix } = await getSettings();
-  const key = type === "BULK" ? "order-bulk" : "order";
+  // Test orders have their own numbers, so they leave no gaps in the real ones.
+  const key = isTest ? "order-test" : type === "BULK" ? "order-bulk" : "order";
   const c = await tx.counter.upsert({
     where: { key },
     update: { value: { increment: 1 } },
     create: { key, value: 1 },
   });
-  return `${type === "BULK" ? bulkPrefix : orderPrefix}${String(c.value).padStart(4, "0")}`;
+  return `${isTest ? "TEST-" : type === "BULK" ? bulkPrefix : orderPrefix}${String(c.value).padStart(4, "0")}`;
 }
 
 export async function logStatus(tx: Tx, orderId: string, from: Status | null, to: Status, by: Actor, note?: string | null) {
@@ -47,7 +48,7 @@ export async function paidPaise(orderId: string): Promise<number> {
 /** What a customer owes on open orders other than `exceptOrderId`. */
 export async function outstandingPaise(customerId: string, exceptOrderId?: string): Promise<number> {
   const orders = await db.order.findMany({
-    where: { customerId, status: { not: "CANCELLED" }, id: exceptOrderId ? { not: exceptOrderId } : undefined },
+    where: { customerId, isTest: false, status: { not: "CANCELLED" }, id: exceptOrderId ? { not: exceptOrderId } : undefined },
     select: { totalPaise: true, payments: { select: { amountPaise: true } } },
   });
   return orders.reduce((s, o) => s + Math.max(0, o.totalPaise - o.payments.reduce((p, x) => p + x.amountPaise, 0)), 0);

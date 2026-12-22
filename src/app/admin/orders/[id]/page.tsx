@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArtworkBadge, ArtworkHistory, BillTo, ItemsTable, LatestArtwork, ShipTo, StageTracker, Timeline } from "@/components/orders/order-parts";
+import { MrpEditor } from "@/components/orders/mrp-editor";
+import { ReuploadArtwork } from "@/components/orders/reupload-artwork";
 import { StatusPill } from "@/components/orders/status-pill";
+import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { Input, Label, Select, Textarea, todayIST } from "@/components/ui/inputs";
@@ -14,8 +17,8 @@ import { formatCount, formatPaise } from "@/lib/format";
 import { getOrderView } from "@/lib/order-view";
 import { outstandingPaise } from "@/lib/orders";
 import { getSettings, listSetting } from "@/lib/settings";
-import { canCancel, dispatchBlocker, MANUAL_NEXT, productionBlocker, STATUS_LABEL } from "@/lib/workflow";
-import { advanceStatus, approveAllArtwork, cancelOrder, dispatchOrder, recordPayment, reviewArtwork } from "../actions";
+import { canCancel, customerCanUpload, dispatchBlocker, isArtworkStage, MANUAL_NEXT, productionBlocker, STATUS_LABEL } from "@/lib/workflow";
+import { advanceStatus, approveAllArtwork, cancelOrder, deleteTestOrder, dispatchOrder, recordPayment, reviewArtwork } from "../actions";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -40,9 +43,22 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
 
   return (
     <div className="flex flex-col gap-6">
-      <Link href="/admin/orders" className="text-sm text-ocean no-underline hover:underline">
-        ← All orders
+      <Link href={order.isTest ? "/admin/testing" : "/admin/orders"} className="text-sm text-ocean no-underline hover:underline">
+        ← {order.isTest ? "Test orders" : "All orders"}
       </Link>
+      {order.isTest ? (
+        <LeafCard tone="pineapple" className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-[15px]">
+            <b>Test order.</b> {order.customer.companyName} can&apos;t see it, no alerts are sent, and it isn&apos;t counted in the dashboard or reports. You can do the partner&apos;s part here too.
+          </p>
+          <form action={deleteTestOrder}>
+            <input type="hidden" name="orderId" value={order.id} />
+            <ConfirmSubmit variant="outline" confirmLabel="Yes, delete" question="Delete this test order?">
+              Delete test order
+            </ConfirmSubmit>
+          </form>
+        </LeafCard>
+      ) : null}
       <div className="flex flex-wrap items-center gap-4">
         <h1 className="text-[27px] text-leaf">{order.number}</h1>
         <StatusPill status={order.status} className="text-sm" />
@@ -72,14 +88,21 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
           {order.items.filter((item) => item.unit === "pcs").map((item) => {
             const latest = item.artworks[0];
             const caption = `${item.productName} ${item.pouchCode} · ${item.fillGrams} g · ${formatCount(item.quantity)} pcs`;
+            const back = { productName: item.productName, fillGrams: item.fillGrams, mrpPaise: item.mrpPaise };
+            const uploadAsPartner = order.isTest && customerCanUpload(order.status, latest?.status ?? null);
             return (
               <LeafCard key={item.id} tone="white" className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <CardTitle>{caption}</CardTitle>
                   {latest ? <ArtworkBadge status={latest.status} /> : <span className="rounded-pill bg-pineapple px-3 py-0.5 text-xs">Waiting for the partner&apos;s label</span>}
                 </div>
-                <div className="grid gap-5 md:grid-cols-2">
-                  <LatestArtwork art={latest} pouch={item.pouch} caption={latest ? `Version ${latest.version} · ${latest.fileName}` : caption} />
+                <MrpEditor orderItemId={item.id} mrpPaise={item.mrpPaise} canEdit={isArtworkStage(order.status)} />
+                {uploadAsPartner ? (
+                  <ReuploadArtwork orderItemId={item.id} pouch={item.pouch} back={back} />
+                ) : (
+                  <LatestArtwork art={latest} pouch={item.pouch} back={back} caption={latest ? `Version ${latest.version} · ${latest.fileName}` : "no label yet"} />
+                )}
+                <div className="flex flex-col gap-5">
                   <div className="flex flex-col gap-4">
                     {latest?.status === "PENDING" ? (
                       <form action={reviewArtwork} className="flex flex-col gap-3 rounded-field bg-mint-soft p-4">

@@ -16,7 +16,7 @@ const roleLabel = { ADMIN: "Admin", STAFF: "Staff", CUSTOMER: "Partner" } as con
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const user = await requireArea("admin");
   const [needAction, failedAlerts] = await Promise.all([
-    db.order.count({ where: { status: { in: [...ORDER_GROUPS.action.statuses] } } }),
+    db.order.count({ where: { isTest: false, status: { in: [...ORDER_GROUPS.action.statuses] } } }),
     user.role === "ADMIN" ? failedAlertsThisWeek() : 0,
   ]);
   const badges: Partial<Record<string, NavBadge>> = {
