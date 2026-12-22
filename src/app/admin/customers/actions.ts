@@ -58,25 +58,6 @@ export async function updateCustomer(fd: FormData) {
   back(path, { ok: "Details saved" });
 }
 
-export async function addBrand(fd: FormData) {
-  await requireRole("ADMIN", "STAFF");
-  const customerId = str(fd, "customerId");
-  const name = str(fd, "name");
-  const path = customerPath(fd, customerId);
-  if (!name) back(path, { error: "Brand name is required" });
-  await db.customerBrand.upsert({ where: { customerId_name: { customerId, name } }, update: {}, create: { customerId, name } });
-  revalidate(path);
-  back(path, { ok: `Brand ${name} added` });
-}
-
-export async function removeBrand(fd: FormData) {
-  await requireRole("ADMIN", "STAFF");
-  const customerId = str(fd, "customerId");
-  await db.customerBrand.deleteMany({ where: { id: str(fd, "id"), customerId } });
-  revalidate(customerPath(fd, customerId));
-  back(customerPath(fd, customerId), { ok: "Brand removed" });
-}
-
 export async function addAddress(fd: FormData) {
   const user = await requireRole("ADMIN", "STAFF", "CUSTOMER");
   // Partners can only add to their own company.

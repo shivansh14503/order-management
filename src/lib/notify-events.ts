@@ -26,7 +26,6 @@ export const EVENT_LABEL: Record<NotifyEvent, string> = {
 export const TEMPLATE_VARIABLES = [
   "order_number",
   "company",
-  "brand",
   "total",
   "status",
   "comment",
@@ -38,9 +37,9 @@ export const TEMPLATE_VARIABLES = [
 ];
 
 export const DEFAULT_TEMPLATES: Default[] = [
-  { event: "order.placed", channel: "EMAIL", audience: "CUSTOMER", subject: "SnoBite order {{order_number}} received", body: "Hi {{company}},\n\nThanks for your order {{order_number}} for {{brand}}. Total {{total}} (GST added on invoice).\n\nTrack it here: {{order_link}}\n\nTeam SnoBite" },
+  { event: "order.placed", channel: "EMAIL", audience: "CUSTOMER", subject: "SnoBite order {{order_number}} received", body: "Hi {{company}},\n\nThanks for your order {{order_number}}. Total {{total}} (GST added on invoice).\n\nTrack it here: {{order_link}}\n\nTeam SnoBite" },
   { event: "order.placed", channel: "WHATSAPP", audience: "CUSTOMER", body: "Thanks {{company}}! Your SnoBite order {{order_number}} ({{total}}) is placed. Track it: {{order_link}}" },
-  { event: "order.placed", channel: "EMAIL", audience: "TEAM", subject: "New order {{order_number}} from {{company}}", body: "{{company}} placed {{order_number}} for {{brand}}, total {{total}}.\n{{order_link}}" },
+  { event: "order.placed", channel: "EMAIL", audience: "TEAM", subject: "New order {{order_number}} from {{company}}", body: "{{company}} placed {{order_number}}, total {{total}}.\n{{order_link}}" },
   { event: "order.placed", channel: "WHATSAPP", audience: "TEAM", body: "New order {{order_number}} from {{company}}: {{total}}" },
   { event: "artwork.uploaded", channel: "EMAIL", audience: "TEAM", subject: "Artwork to review on {{order_number}}", body: "{{company}} uploaded artwork on {{order_number}}. Review it: {{order_link}}" },
   { event: "artwork.changes_requested", channel: "EMAIL", audience: "CUSTOMER", subject: "Changes needed on your artwork for {{order_number}}", body: "Hi {{company}},\n\nOur team asked for a change on the artwork for {{order_number}}:\n\n\"{{comment}}\"\n\nUpload a new version here: {{order_link}}\n\nTeam SnoBite" },

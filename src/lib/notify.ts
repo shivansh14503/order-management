@@ -36,7 +36,6 @@ export async function notifyOrder(event: NotifyEvent, orderId: string, extra: Re
     const vars: Record<string, string> = {
       order_number: order.number,
       company: order.customer.companyName,
-      brand: order.brandName,
       total: formatPaise(order.totalPaise),
       status: order.status,
       courier: order.dispatch?.courier ?? "",

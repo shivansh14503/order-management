@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { Info } from "lucide-react";
 import { Snowflake } from "@/components/brand/snowflake";
+import { ProductCardBody, productCardClass } from "@/components/orders/product-photo";
 import { StatusPill } from "@/components/orders/status-pill";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -13,6 +15,7 @@ import { formatDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatPaise } from "@/lib/format";
 import { itemsSummary } from "@/lib/order-view";
+import { productImageSrc } from "@/lib/product-image";
 import { advanceDuePaise, isArtworkStage, type Status } from "@/lib/workflow";
 
 export const metadata: Metadata = { title: "My Orders" };
@@ -34,6 +37,11 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
   const filters = bulk ? FILTERS.filter((f) => f.key !== "artwork") : FILTERS;
   const filter = filters.find((f) => f.key === sp.f) ?? filters[0];
 
+  const fruits = await db.product.findMany({
+    where: { active: true, fills: { some: {} }, rates: { some: {} } },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, imageUpdatedAt: true },
+  });
   const orders = await db.order.findMany({
     where: { customerId },
     orderBy: { placedAt: "desc" },
@@ -71,12 +79,22 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
   return (
     <>
       <section className="bg-leaf text-white">
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-5 px-[15px] pb-28 pt-14 md:px-[50px]">
-          <h1 className="text-[27px] text-white">Hello, {company}…</h1>
-          <p className="text-[17.5px]">Your crunchy creations, all in one place.</p>
-          <ButtonLink href="/portal/orders/new" variant="on-color" className="w-fit">
-            Start a new order
-          </ButtonLink>
+        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-8 px-[15px] pb-28 pt-14 md:px-[50px]">
+          <div className="flex flex-col gap-5">
+            <h1 className="text-[27px] text-white">Hello, {company}…</h1>
+            <p className="text-[17.5px]">Your crunchy creations, all in one place.</p>
+            <ButtonLink href="/portal/orders/new" variant="on-color" className="w-fit">
+              Start a new order
+            </ButtonLink>
+          </div>
+          <Image
+            src="/photos/freeze-dried-mix.jpg"
+            alt="Freeze-dried fruit slices"
+            width={260}
+            height={260}
+            priority
+            className="leaf hidden size-[220px] object-cover md:block"
+          />
         </div>
       </section>
 
@@ -93,6 +111,28 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
             </LeafCard>
           ))}
         </section>
+
+        {fruits.length ? (
+          <section aria-labelledby="fruits-heading" className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <h2 id="fruits-heading" className="text-[27px] text-leaf">
+                Our Fruits
+              </h2>
+              <Link href="/portal/orders/new" className="text-sm text-ocean">
+                Order now
+              </Link>
+            </div>
+            <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              {fruits.map((f) => (
+                <li key={f.id}>
+                  <Link href="/portal/orders/new" className={productCardClass}>
+                    <ProductCardBody src={productImageSrc(f)} name={f.name} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         {changes.map((c) => (
           <div key={c.item.id} className="flex flex-wrap items-center justify-between gap-4 rounded-field border border-sun bg-pineapple/70 px-6 py-4">

@@ -13,19 +13,19 @@ export type PouchShape = {
   labelCode: string;
   labelWidthIn: number;
   labelHeightIn: number;
+  /** Photo of the empty pouch, if the admin uploaded one. */
+  imageUrl?: string | null;
 };
 
 /** Upload a label, see it on the pouch and nudge it inside the label zone. */
 export function ArtworkPicker({
   pouch,
-  pastel,
   caption,
   value,
   placement,
   onChange,
 }: {
   pouch: PouchShape;
-  pastel: string;
   caption: string;
   value: UploadedFile | null;
   placement: Placement;
@@ -69,7 +69,7 @@ export function ArtworkPicker({
         widthIn={pouch.widthIn}
         heightIn={pouch.heightIn}
         zone={pouch.zone}
-        pastel={pastel}
+        pouchImageUrl={pouch.imageUrl}
         imageUrl={value ? `/api/files/${value.key}` : null}
         isPdf={value?.mime === "application/pdf"}
         placement={placement}

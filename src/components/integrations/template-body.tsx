@@ -6,7 +6,6 @@ import { Textarea } from "@/components/ui/inputs";
 const SAMPLE: Record<string, string> = {
   order_number: "SB-WL-2612-101",
   company: "Demo Partner Foods",
-  brand: "FitFuel",
   total: "₹60,638",
   status: "In production",
   comment: "Please make the logo a little bigger",

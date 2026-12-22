@@ -29,7 +29,7 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
         <StatusPill status={order.status} className="text-sm" />
       </div>
       <p className="-mt-4 text-sm text-ink/70">
-        {order.brandName} · placed {formatDay(order.placedAt)}
+        Placed {formatDay(order.placedAt)}
       </p>
       <Flash ok={sp.ok} error={sp.error} />
       <StageTracker status={order.status} bulk={order.type === "BULK"} />
@@ -51,10 +51,10 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
               </p>
             ) : null}
             {canUpload ? (
-              <ReuploadArtwork orderItemId={item.id} pouch={item.pouch} pastel={item.pastel} caption={caption} />
+              <ReuploadArtwork orderItemId={item.id} pouch={item.pouch} caption={caption} />
             ) : (
               <div className="grid gap-5 md:grid-cols-2">
-                <LatestArtwork art={latest} pouch={item.pouch} pastel={item.pastel} caption={latest ? `Version ${latest.version}` : caption} />
+                <LatestArtwork art={latest} pouch={item.pouch} caption={latest ? `Version ${latest.version}` : caption} />
                 <div>
                   <h3 className="mb-2 text-xs uppercase tracking-[1px] text-ink/70">Artwork versions</h3>
                   <ArtworkHistory artworks={item.artworks} />

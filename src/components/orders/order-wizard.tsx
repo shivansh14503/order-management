@@ -3,14 +3,13 @@
 import { Check, Lock, Minus, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { placeOrder } from "@/app/portal/orders/actions";
-import { Snowflake } from "@/components/brand/snowflake";
 import { ArtworkPicker, type UploadedFile } from "@/components/orders/artwork-picker";
+import { ProductCardBody, ProductPhoto, productCardClass } from "@/components/orders/product-photo";
 import { DEFAULT_PLACEMENT, PouchMockup, type Placement } from "@/components/orders/pouch-mockup";
 import type { Catalog, CatalogOption } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { formatCount, formatPaise } from "@/lib/format";
 import { BillTo, ShipTo, type BillToValue, type ShipToValue } from "@/lib/party";
-import { pastelStyle } from "@/lib/pastel";
 import { checkFillGrams, checkQuantity, gstEstimate, lineTotal, orderTotals, pricePerPiece } from "@/lib/pricing";
 import { shippingRateFor } from "@/lib/shipping";
 import { displayName } from "@/lib/sizes";
@@ -44,14 +43,12 @@ const trackIndex = (s: Step) => (s === "more" ? 2.5 : TRACK.findIndex((t) => t.k
  */
 export function OrderWizard({
   catalog,
-  brands,
   savedAddresses,
   party,
   termName,
   orderTerms,
 }: {
   catalog: Catalog;
-  brands: string[];
   savedAddresses: SavedAddress[];
   party: { billTo: BillToValue; shipTo: ShipToValue; source: "tally" | "profile" };
   termName: string;
@@ -61,7 +58,6 @@ export function OrderWizard({
   const [step, setStep] = useState<Step>("fruit");
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState<Line | null>(null);
-  const [brandName, setBrandName] = useState(brands[0] ?? "");
   const [billTo, setBillTo] = useState<BillToValue>(party.billTo);
   const [sameAsBilling, setSameAsBilling] = useState(sameAddress(party.billTo, party.shipTo));
   const [shipTo, setShipTo] = useState<ShipToValue>(party.shipTo);
@@ -136,7 +132,6 @@ export function OrderWizard({
     startTransition(async () => {
       const res = await placeOrder({
         lines: lines.map(({ productId, pouchId, fillGrams, quantity, artwork, placement }) => ({ productId, pouchId, fillGrams, quantity, artwork, placement })),
-        brandName,
         billTo,
         shipTo: shipping,
         notes,
@@ -187,18 +182,15 @@ export function OrderWizard({
                       <button
                         type="button"
                         onClick={() => startFruit(p.id)}
-                        className={cn(
-                          "leaf relative flex aspect-square w-full flex-col items-center justify-end gap-2 p-4 transition-transform hover:-translate-y-0.5",
-                        )}
-                        style={pastelStyle(p.pastel)}
+                        className={productCardClass}
                       >
-                        <Snowflake className="mb-auto mt-6 size-14 text-leaf-deep/70" />
-                        <span className="font-display text-xl text-ocean">{p.name}</span>
-                        {p.description ? <span className="text-center text-xs text-ink/80">{p.description}</span> : null}
-                        <span className="text-xs">
-                          {p.ratePerKgPaise != null ? `${formatPaise(p.ratePerKgPaise)} / kg` : ""}
-                          {p.special ? " · your rate" : ""}
-                        </span>
+                        <ProductCardBody src={p.imageUrl} name={p.name}>
+                          {p.description ? <span className="text-xs text-ink/80">{p.description}</span> : null}
+                          <span className="text-xs font-bold">
+                            {p.ratePerKgPaise != null ? `${formatPaise(p.ratePerKgPaise)} / kg` : ""}
+                            {p.special ? " · your rate" : ""}
+                          </span>
+                        </ProductCardBody>
                       </button>
                     </li>
                   ))}
@@ -215,7 +207,8 @@ export function OrderWizard({
           {step === "pouch" && draft && draftPouch && draftPrice ? (
             <section className="leaf bg-mint-soft p-6">
               <h2 className="text-[27px] text-leaf">2. Pouch size, weight &amp; quantity</h2>
-              <p className="mt-1 text-sm">
+              <p className="mt-1 flex items-center gap-2 text-sm">
+                <ProductPhoto src={product(draft.productId).imageUrl} name="" className="size-10" />
                 {product(draft.productId).name}.{" "}
                 <button type="button" className="text-ocean underline" onClick={() => setStep("fruit")}>
                   Change fruit
@@ -330,20 +323,6 @@ export function OrderWizard({
           {step === "label" && draft && draftPouch ? (
             <section className="flex flex-col gap-5">
               <h2 className="text-[27px] text-leaf">3. Your label</h2>
-              <label className="flex flex-col gap-1">
-                <span className="text-xs uppercase tracking-[1px] text-ink/70">Brand on the label (for the whole order)</span>
-                <input
-                  list="brands"
-                  value={brandName}
-                  onChange={(e) => setBrandName(e.target.value)}
-                  className="min-h-[45px] rounded-field border border-ink bg-white px-5 outline-none focus:shadow-focus"
-                />
-                <datalist id="brands">
-                  {brands.map((b) => (
-                    <option key={b} value={b} />
-                  ))}
-                </datalist>
-              </label>
               <div className="leaf border border-mint bg-white p-5">
                 <h3 className="mb-1 text-[21px] text-ocean">
                   {product(draft.productId).name} · {displayName(draftPouch.code)} · {draft.fillGrams} g · {formatCount(draft.quantity)} pcs
@@ -351,7 +330,6 @@ export function OrderWizard({
                 <p className="mb-4 text-sm text-ink/70">Upload your label now, or later from the order page. Production starts once every label is approved.</p>
                 <ArtworkPicker
                   pouch={draftPouch}
-                  pastel={product(draft.productId).pastel}
                   caption={`${product(draft.productId).name} ${draftPouch.code} with your ${draftPouch.labelCode} label`}
                   value={draft.artwork}
                   placement={draft.placement}
@@ -359,7 +337,7 @@ export function OrderWizard({
                 />
               </div>
               <div className="flex flex-wrap gap-3">
-                <PrimaryButton disabled={!brandName.trim()} onClick={saveDraft}>
+                <PrimaryButton onClick={saveDraft}>
                   {draft.artwork ? "Add this fruit to the order" : "Add to order, I'll upload the label later"}
                 </PrimaryButton>
                 <SecondaryButton onClick={() => setStep("pouch")}>Back</SecondaryButton>
@@ -497,7 +475,7 @@ export function OrderWizard({
                               widthIn={pc.widthIn}
                               heightIn={pc.heightIn}
                               zone={pc.zone}
-                              pastel={p.pastel}
+                              pouchImageUrl={pc.imageUrl}
                               imageUrl={l.artwork ? `/api/files/${l.artwork.key}` : null}
                               isPdf={l.artwork?.mime === "application/pdf"}
                               placement={l.placement}
@@ -552,7 +530,7 @@ export function OrderWizard({
                 </div>
               </div>
               <p className="text-sm">
-                <b>Brand:</b> {brandName} · <b>Payment:</b> {termName}
+                <b>Payment:</b> {termName}
                 {notes ? (
                   <>
                     {" "}

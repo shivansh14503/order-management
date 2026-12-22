@@ -174,7 +174,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
                 Cancel
               </ButtonLink>
             </div>
-            <p className="text-sm text-ink/70">Next you can add their login, brands and delivery addresses.</p>
+            <p className="text-sm text-ink/70">Next you can add their login and delivery addresses.</p>
           </form>
         </SidePanel>
       ) : null}

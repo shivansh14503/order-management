@@ -97,20 +97,32 @@ model Address {
 // ─────────────────────────── Product masters ───────────────────────────
 
 model Product {
-  id           String                @id @default(cuid())
-  bulkRates    ProductBulkRate[]
-  name         String                @unique
-  description  String? // short line shown to partners under the name
-  hsnCode      String?
-  gstBps       Int                   @default(500)
-  pastel       String                @default("banana") // tile colour: a "#rrggbb" value, or an older colour name
-  sortOrder    Int                   @default(0)
-  active       Boolean               @default(true)
-  rates        ProductRate[]
-  specialRates CustomerProductRate[]
-  fills        ProductPouchFill[]
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
+  id             String                @id @default(cuid())
+  bulkRates      ProductBulkRate[]
+  name           String                @unique
+  description    String? // short line shown to partners under the name
+  hsnCode        String?
+  gstBps         Int                   @default(500)
+  // When the photo (ProductImage) last changed; null = no photo yet. Used to bust caches.
+  imageUpdatedAt DateTime?
+  image          ProductImage?
+  sortOrder      Int                   @default(0)
+  active         Boolean               @default(true)
+  rates          ProductRate[]
+  specialRates   CustomerProductRate[]
+  fills          ProductPouchFill[]
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+}
+
+// The product's uploaded photo, kept in the database (resized on upload) so it
+// needs no file storage and survives redeploys. Served by /api/product-image/[id].
+model ProductImage {
+  productId String   @id
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  data      Bytes
+  mime      String
+  updatedAt DateTime @updatedAt
 }
 
 model ProductRate {
@@ -177,34 +189,30 @@ model LabelRate {
 }
 
 model Pouch {
-  id            String             @id @default(cuid())
-  code          String             @unique // name shown everywhere, "4x6" by default
-  type          String? // "Stand-up zip", "Flat", ...
-  widthIn       Float // always stored in inches; `unit` is how the admin enters and sees it
-  heightIn      Float
-  unit          SizeUnit           @default(IN)
-  labelSpecId   String
-  labelSpec     LabelSpec          @relation(fields: [labelSpecId], references: [id])
+  id             String             @id @default(cuid())
+  code           String             @unique // name shown everywhere, "4x6" by default
+  type           String? // "Stand-up zip", "Flat", ...
+  widthIn        Float // always stored in inches; `unit` is how the admin enters and sees it
+  heightIn       Float
+  unit           SizeUnit           @default(IN)
+  labelSpecId    String
+  labelSpec      LabelSpec          @relation(fields: [labelSpecId], references: [id])
   // Label zone on the mockup, as fractions of the pouch face (0..1).
-  zoneX         Float              @default(0.25)
-  zoneY         Float              @default(0.3)
-  zoneW         Float              @default(0.5)
-  zoneH         Float              @default(0.45)
-  minQty        Int                @default(500)
-  qtyStep       Int                @default(100)
-  // FIXED: each product's fill weight is set by SnoBite (ProductPouchFill).
-  // ADJUSTABLE: the partner picks a weight between minFillGrams and maxFillGrams,
-  // in steps of fillStepGrams; the product's fill weight is the starting point.
-  fillMode      FillMode           @default(FIXED)
-  minFillGrams  Int?
-  maxFillGrams  Int?
-  fillStepGrams Int                @default(5)
-  sortOrder     Int                @default(0)
-  active        Boolean            @default(true)
-  rates         PouchRate[]
-  shippingRates ShippingRate[]
-  fills         ProductPouchFill[]
-  shippingRules ShippingRule[]
+  zoneX          Float              @default(0.25)
+  zoneY          Float              @default(0.3)
+  zoneW          Float              @default(0.5)
+  zoneH          Float              @default(0.45)
+  // When the photo (PouchImage) last changed; null = the drawn pouch is shown.
+  imageUpdatedAt DateTime?
+  image          PouchImage?
+  minQty         Int                @default(500)
+  qtyStep        Int                @default(100)
+  sortOrder      Int                @default(0)
+  active         Boolean            @default(true)
+  rates          PouchRate[]
+  shippingRates  ShippingRate[]
+  fills          ProductPouchFill[]
+  shippingRules  ShippingRule[]
 }
 
 enum SizeUnit {
@@ -215,6 +223,15 @@ enum SizeUnit {
 enum FillMode {
   FIXED
   ADJUSTABLE
+}
+
+// A photo of the empty pouch, front on. Partners see their label placed on it.
+model PouchImage {
+  pouchId   String   @id
+  pouch     Pouch    @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  data      Bytes
+  mime      String
+  updatedAt DateTime @updatedAt
 }
 
 model PouchRate {
@@ -242,14 +259,15 @@ model ShippingRate {
 }
 
 model ProductPouchFill {
-  id        String  @id @default(cuid())
-  productId String
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  pouchId   String
-  pouch     Pouch   @relation(fields: [pouchId], references: [id], onDelete: Cascade)
-  fillGrams Int
-  // Weight rule for this fruit in this pouch. Null fillMode = use the pouch's rule.
-  fillMode      FillMode?
+  id            String   @id @default(cuid())
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  pouchId       String
+  pouch         Pouch    @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  fillGrams     Int
+  // Weight rule for this fruit in this pouch. FIXED: always fillGrams.
+  // ADJUSTABLE: the partner picks min..max in steps; fillGrams is the starting point.
+  fillMode      FillMode @default(FIXED)
   minFillGrams  Int?
   maxFillGrams  Int?
   fillStepGrams Int?
@@ -329,7 +347,7 @@ model Order {
   type             OrderType          @default(WHITE_LABEL)
   customerId       String
   customer         Customer           @relation(fields: [customerId], references: [id])
-  brandName        String
+  brandName        String? // no longer asked (2026-12); kept for older orders
   status           OrderStatus        @default(PLACED)
   // Payment term snapshot
   termName         String

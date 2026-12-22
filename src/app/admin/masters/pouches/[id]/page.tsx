@@ -3,9 +3,10 @@ import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PouchShapeFields } from "@/components/masters/pouch-form";
+import { pouchImageSrc } from "@/lib/product-image";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
-import { Input, Label, Select, todayIST } from "@/components/ui/inputs";
+import { Input, Label, todayIST } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { requirePageRole } from "@/lib/auth";
@@ -57,6 +58,7 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
                 labelSpecId: pouch?.labelSpecId ?? "",
                 zone: pouch ? { x: pouch.zoneX, y: pouch.zoneY, w: pouch.zoneW, h: pouch.zoneH } : null,
               }}
+              photoUrl={pouch ? pouchImageSrc(pouch) : null}
               labels={labels.map((l) => ({ id: l.id, code: l.code, widthIn: l.widthIn, heightIn: l.heightIn, size: sizeText(l.widthIn, l.heightIn, l.unit) }))}
             />
           </div>
@@ -95,28 +97,9 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
               <input type="checkbox" name="active" defaultChecked={pouch?.active ?? true} className="size-4 accent-leaf" /> Offered to partners
             </label>
           </div>
-          <CardTitle className="mt-6">Fill weight</CardTitle>
-          <p className="mt-1 text-sm">
-            Fixed: each fruit&apos;s weight is set by you. Partner chooses: partners pick a weight on a slider between the minimum and maximum and the price follows.
-            One fruit can have its own rule, set on the fruit.
+          <p className="mt-6 text-sm text-ink/70">
+            Fill weights and whether partners can choose the weight are set per fruit, on each product&apos;s page.
           </p>
-          <div className="mt-3 flex flex-wrap items-end gap-3">
-            <Label text="Weight is">
-              <Select name="fillMode" defaultValue={pouch?.fillMode ?? "FIXED"}>
-                <option value="FIXED">Fixed by SnoBite</option>
-                <option value="ADJUSTABLE">Partner chooses</option>
-              </Select>
-            </Label>
-            <Label text="Minimum g">
-              <Input name="minFillGrams" inputMode="numeric" defaultValue={pouch?.minFillGrams?.toString() ?? ""} className="w-24" />
-            </Label>
-            <Label text="Maximum g">
-              <Input name="maxFillGrams" inputMode="numeric" defaultValue={pouch?.maxFillGrams?.toString() ?? ""} className="w-24" />
-            </Label>
-            <Label text="Step g">
-              <Input name="fillStepGrams" inputMode="numeric" defaultValue={String(pouch?.fillStepGrams ?? 5)} className="w-24" />
-            </Label>
-          </div>
         </LeafCard>
 
         <div className="flex flex-wrap gap-3">

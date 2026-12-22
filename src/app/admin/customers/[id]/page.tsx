@@ -18,12 +18,10 @@ import { formatDay, formatShortDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatPaise, formatRupees } from "@/lib/format";
 import {
-  addBrand,
   addSpecialRate,
   createLogin,
   endSpecialRate,
   removeAddress,
-  removeBrand,
   resetPassword,
   setLoginActive,
   updateCustomer,
@@ -34,7 +32,7 @@ export const metadata: Metadata = { title: "Customer" };
 const TABS = [
   { key: "overview", label: "Overview" },
   { key: "details", label: "Details" },
-  { key: "access", label: "Brands & logins" },
+  { key: "access", label: "Logins" },
   { key: "addresses", label: "Addresses" },
   { key: "rates", label: "Special rates" },
 ] as const;
@@ -47,7 +45,6 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
     db.customer.findUnique({
       where: { id },
       include: {
-        brands: { orderBy: { name: "asc" } },
         addresses: { orderBy: { createdAt: "asc" } },
         users: { orderBy: { createdAt: "asc" } },
         specialRates: { include: { product: true }, orderBy: { effectiveFrom: "desc" } },
@@ -154,8 +151,6 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                   <dd>{formatRupees(c.creditLimitPaise)}</dd>
                 </>
               ) : null}
-              <dt className="text-ink/60">Brands</dt>
-              <dd>{c.brands.length ? c.brands.map((b) => b.name).join(", ") : "–"}</dd>
               <dt className="text-ink/60">Logins</dt>
               <dd>
                 {c.users.length ? (
@@ -192,34 +187,6 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
       {tab === "access" ? (
         <>
       <div className="grid gap-6 xl:grid-cols-2">
-        <LeafCard tone="mint">
-          <CardTitle>Brands</CardTitle>
-          <ul className="mt-3 flex flex-wrap gap-2">
-            {c.brands.map((b) => (
-              <li key={b.id} className="flex items-center gap-1 rounded-pill bg-white px-3 py-1 text-sm">
-                {b.name}
-                <form action={removeBrand}>
-                  {tabField}
-                  <input type="hidden" name="id" value={b.id} />
-                  <input type="hidden" name="customerId" value={c.id} />
-                  <ConfirmSubmit plain confirmLabel={`Remove ${b.name}`} aria-label={`Remove ${b.name}`} className="grid size-5 place-items-center rounded-full hover:bg-mint">
-                    <X className="size-3" />
-                  </ConfirmSubmit>
-                </form>
-              </li>
-            ))}
-            {c.brands.length === 0 ? <li className="text-sm text-ink/70">No brands yet. Partners can also type one when ordering.</li> : null}
-          </ul>
-          <form action={addBrand} className="mt-4 flex gap-2">
-            {tabField}
-            <input type="hidden" name="customerId" value={c.id} />
-            <Input name="name" placeholder="Brand name" aria-label="Brand name" required />
-            <Button type="submit" size="sm">
-              Add
-            </Button>
-          </form>
-        </LeafCard>
-
         <LeafCard tone="white">
           <CardTitle>Logins</CardTitle>
           <ul className="mt-3 flex flex-col gap-3">

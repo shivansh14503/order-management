@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { pricePerPiece, snapFillGrams, type FillRule, type PieceBreakdown } from "@/lib/pricing";
 import type { ShippingSetup } from "@/lib/shipping";
+import { pouchImageSrc, productImageSrc } from "@/lib/product-image";
 import { sizeText } from "@/lib/sizes";
 
 type Dated = { effectiveFrom: Date };
@@ -28,10 +29,10 @@ export type CatalogPouch = {
   labelWidthIn: number;
   labelHeightIn: number;
   zone: { x: number; y: number; w: number; h: number };
+  /** Photo of the empty pouch, if the admin uploaded one. */
+  imageUrl: string | null;
   minQty: number;
   qtyStep: number;
-  /** Set when partners choose the fill weight for this pouch size (a fruit can have its own rule). */
-  adjustable: { minGrams: number; maxGrams: number; stepGrams: number } | null;
   pouchRatePaise: number | null;
   labelRatePaise: number | null;
   shippingRatePaise: number | null;
@@ -48,7 +49,8 @@ export type CatalogProduct = {
   id: string;
   name: string;
   description: string | null;
-  pastel: string;
+  /** The product's uploaded photo, if it has one. */
+  imageUrl: string | null;
   hsnCode: string | null;
   gstBps: number;
   ratePerKgPaise: number | null;
@@ -106,12 +108,9 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
     labelWidthIn: p.labelSpec.widthIn,
     labelHeightIn: p.labelSpec.heightIn,
     zone: { x: p.zoneX, y: p.zoneY, w: p.zoneW, h: p.zoneH },
+    imageUrl: pouchImageSrc(p),
     minQty: p.minQty,
     qtyStep: p.qtyStep,
-    adjustable:
-      p.fillMode === "ADJUSTABLE" && p.minFillGrams && p.maxFillGrams
-        ? { minGrams: p.minFillGrams, maxGrams: p.maxFillGrams, stepGrams: p.fillStepGrams }
-        : null,
     pouchRatePaise: rateAt(p.rates, at)?.ratePaise ?? null,
     labelRatePaise: rateAt(p.labelSpec.rates, at)?.ratePaise ?? null,
     shippingRatePaise: rateAt(p.shippingRates, at)?.ratePaise ?? null,
@@ -130,13 +129,11 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
       const pouch = pouchById.get(fill.pouchId);
       if (!pouch || ratePerKgPaise == null) continue;
       if (pouch.pouchRatePaise == null || pouch.labelRatePaise == null || pouch.shippingRatePaise == null) continue;
-      // The fruit's own weight rule for this pouch wins over the pouch's rule.
-      const own =
+      // The weight rule for this fruit in this pouch: fixed, or the partner chooses in a range.
+      const rule: FillRule =
         fill.fillMode === "ADJUSTABLE" && fill.minFillGrams && fill.maxFillGrams
-          ? { minGrams: fill.minFillGrams, maxGrams: fill.maxFillGrams, stepGrams: fill.fillStepGrams || 1 }
-          : null;
-      const adjustable = fill.fillMode === "FIXED" ? null : (own ?? (fill.fillMode == null ? pouch.adjustable : null));
-      const rule: FillRule = adjustable ? { mode: "ADJUSTABLE", ...adjustable } : { mode: "FIXED", fillGrams: fill.fillGrams };
+          ? { mode: "ADJUSTABLE", minGrams: fill.minFillGrams, maxGrams: fill.maxFillGrams, stepGrams: fill.fillStepGrams || 1 }
+          : { mode: "FIXED", fillGrams: fill.fillGrams };
       const fillGrams = snapFillGrams(fill.fillGrams, rule);
       options.push({
         pouchId: pouch.id,
@@ -158,7 +155,7 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
       id: prod.id,
       name: prod.name,
       description: prod.description,
-      pastel: prod.pastel,
+      imageUrl: productImageSrc(prod),
       hsnCode: prod.hsnCode,
       gstBps: prod.gstBps,
       ratePerKgPaise,

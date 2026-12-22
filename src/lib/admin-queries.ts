@@ -23,7 +23,6 @@ export function ordersWhere({ status, group, q }: ReturnType<typeof orderFilters
           OR: [
             { number: { contains: q, mode: "insensitive" } },
             { customer: { companyName: { contains: q, mode: "insensitive" } } },
-            { brandName: { contains: q, mode: "insensitive" } },
           ],
         }
       : {}),
@@ -46,7 +45,6 @@ export function customersWhere({ q, type, state }: ReturnType<typeof customerFil
             { companyName: { contains: q, mode: "insensitive" } },
             { contactName: { contains: q, mode: "insensitive" } },
             { email: { contains: q, mode: "insensitive" } },
-            { brands: { some: { name: { contains: q, mode: "insensitive" } } } },
           ],
         }
       : {}),

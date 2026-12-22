@@ -14,7 +14,9 @@ import { requirePageRole } from "@/lib/auth";
 import { getCatalog, getCatalogGaps } from "@/lib/catalog";
 import { db } from "@/lib/db";
 import { formatPaise } from "@/lib/format";
-import { DEFAULT_TILE_COLOR, pastelStyle } from "@/lib/pastel";
+import { PhotoInput } from "@/components/masters/photo-input";
+import { ProductPhoto } from "@/components/orders/product-photo";
+import { pouchImageSrc, productImageSrc } from "@/lib/product-image";
 import { displayName, fromInches, sizeText } from "@/lib/sizes";
 import { StatePicker } from "@/components/masters/state-picker";
 import { MoveButtons, ShownSwitch } from "@/components/masters/list-controls";
@@ -149,7 +151,7 @@ async function ProductsTab() {
                 </Td>
                 <Td className={p.active ? "w-56" : "w-56 opacity-60"}>
                   <span className="flex items-center gap-2">
-                    <span className="inline-block size-4 rounded-full border border-ink/10" style={pastelStyle(p.pastel)} aria-hidden />
+                    <ProductPhoto src={productImageSrc(p)} name="" className="size-12" />
                     <span className="font-bold">{p.name}</span>
                   </span>
                   <span className="text-xs text-ink/60">
@@ -209,9 +211,7 @@ async function ProductsTab() {
           <Label text="GST %">
             <Input name="gstPct" defaultValue="5" className="w-20" required />
           </Label>
-          <Label text="Colour">
-            <input type="color" name="pastel" defaultValue={DEFAULT_TILE_COLOR} className="h-10 w-16 cursor-pointer rounded-field border border-ink bg-white p-1" />
-          </Label>
+          <PhotoInput label="Photo" required className="w-72" />
           <input type="hidden" name="active" value="on" />
           <Button type="submit">Add product</Button>
         </form>
@@ -244,7 +244,7 @@ async function PouchesTab() {
             <Th>Pouch rate</Th>
             <Th>Label</Th>
             <Th>Ordering</Th>
-            <Th>Fill weight</Th>
+            <Th>Fruits</Th>
             <Th>Partners</Th>
             <Th />
           </tr>
@@ -256,6 +256,10 @@ async function PouchesTab() {
                 <MoveButtons kind="pouch" id={p.id} first={i === 0} last={i === pouches.length - 1} label={`pouch ${p.code}`} />
               </Td>
               <Td className={p.active ? "" : "opacity-60"}>
+                {p.imageUpdatedAt ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={pouchImageSrc(p)!} alt="" className="float-left mr-3 h-12 w-auto" />
+                ) : null}
                 <span className="font-display text-lg text-ocean">{displayName(p.code)}</span>
                 <span className="block text-xs text-ink/60">
                   {sizeText(p.widthIn, p.heightIn, p.unit)}
@@ -274,10 +278,7 @@ async function PouchesTab() {
                 <span className="block text-xs text-ink/60">in steps of {p.qtyStep.toLocaleString("en-IN")}</span>
               </Td>
               <Td>
-                {p.fillMode === "ADJUSTABLE" ? `Partner chooses ${p.minFillGrams}–${p.maxFillGrams} g` : "Fixed by SnoBite"}
-                <span className="block text-xs text-ink/60">
-                  {p._count.fills} fruit{p._count.fills === 1 ? "" : "s"}
-                </span>
+                {p._count.fills} fruit{p._count.fills === 1 ? "" : "s"}
               </Td>
               <Td>
                 <ShownSwitch kind="pouch" id={p.id} on={p.active} label={`Pouch ${p.code}`} />
@@ -568,11 +569,6 @@ async function FillsTab() {
                 {pouches.map((p) => (
                   <Th key={p.id} className="text-center">
                     Pouch {displayName(p.code)}
-                    {p.fillMode === "ADJUSTABLE" ? (
-                      <span className="block normal-case tracking-normal text-ink/60">
-                        partner chooses {p.minFillGrams}–{p.maxFillGrams} g; this is the start
-                      </span>
-                    ) : null}
                   </Th>
                 ))}
               </tr>
@@ -599,8 +595,10 @@ async function FillsTab() {
                           />
                           g
                         </span>
-                        {f?.fillMode ? (
-                          <span className="block text-xs text-ink/60">{f.fillMode === "ADJUSTABLE" ? `own rule: ${f.minFillGrams}–${f.maxFillGrams} g` : "own rule: fixed"}</span>
+                        {f?.fillMode === "ADJUSTABLE" ? (
+                          <span className="block text-xs text-ink/60">
+                            partner chooses {f.minFillGrams}–{f.maxFillGrams} g; this is the start
+                          </span>
                         ) : null}
                       </Td>
                     );
