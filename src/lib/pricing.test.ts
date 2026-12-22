@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkBulkKg, checkFillGrams, checkFillRange, snapFillGrams, checkQuantity, gstEstimate, lineTotal, orderTotals, pricePerPiece, rupeesToPaise } from "./pricing";
+import { checkBulkKg, checkMrp, checkFillGrams, checkFillRange, snapFillGrams, checkQuantity, gstEstimate, lineTotal, orderTotals, pricePerPiece, rupeesToPaise } from "./pricing";
 
 // The Banana example from the build plan: Rs. 1,200 / kg.
 const banana = 120_000;
@@ -82,6 +82,17 @@ describe("rupeesToPaise", () => {
     expect(rupeesToPaise("-1")).toBeNull();
     expect(rupeesToPaise("1.234")).toBeNull();
     expect(rupeesToPaise("abc")).toBeNull();
+  });
+});
+
+describe("checkMrp", () => {
+  it("accepts a price above zero", () => {
+    expect(checkMrp(rupeesToPaise("99.50"))).toBeNull();
+  });
+  it("rejects nothing, zero and a slipped digit", () => {
+    expect(checkMrp(rupeesToPaise("abc"))).toMatch(/like 99/);
+    expect(checkMrp(0)).toMatch(/like 99/);
+    expect(checkMrp(10_000_001)).toMatch(/too high/);
   });
 });
 

@@ -43,3 +43,6 @@ export function defaultZone(pouch: { widthIn: number; heightIn: number }, label:
   const r = (n: number) => Math.round(n * 1000) / 1000;
   return { x: r(x), y: r(y), w: r(w), h: r(h) };
 }
+
+/** Where the product details and MRP go on the back until the admin moves them (also the database default). */
+export const DEFAULT_BACK_ZONE = { x: 0.12, y: 0.24, w: 0.76, h: 0.5 };

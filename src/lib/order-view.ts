@@ -1,12 +1,12 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { pouchImageSrc, productImageSrc } from "@/lib/product-image";
+import { pouchBackImageSrc, pouchImageSrc, productImageSrc } from "@/lib/product-image";
 import { advanceDuePaise, type Status } from "@/lib/workflow";
 
-/** Everything the order detail pages show. `customerId` scopes it to one partner. */
+/** Everything the order detail pages show. `customerId` scopes it to one partner, who never sees test orders. */
 export async function getOrderView(id: string, customerId?: string) {
   const order = await db.order.findFirst({
-    where: { id, ...(customerId ? { customerId } : {}) },
+    where: { id, ...(customerId ? { customerId, isTest: false } : {}) },
     include: {
       customer: { include: { paymentTerm: true } },
       items: {
@@ -36,6 +36,10 @@ export async function getOrderView(id: string, customerId?: string) {
         heightIn: p?.heightIn ?? 6,
         imageUrl: p ? pouchImageSrc(p) : null,
         zone: { x: p?.zoneX ?? 0.25, y: p?.zoneY ?? 0.3, w: p?.zoneW ?? 0.5, h: p?.zoneH ?? 0.45 },
+        back: {
+          zone: { x: p?.backZoneX ?? 0.12, y: p?.backZoneY ?? 0.24, w: p?.backZoneW ?? 0.76, h: p?.backZoneH ?? 0.5 },
+          imageUrl: p ? pouchBackImageSrc(p) : null,
+        },
         labelCode: item.labelCode ?? "",
         labelWidthIn: p?.labelSpec.widthIn ?? 2,
         labelHeightIn: p?.labelSpec.heightIn ?? 4,

@@ -46,6 +46,7 @@ model Customer {
   addresses        Address[]
   specialRates     CustomerProductRate[]
   orders           Order[]
+  mrpChanges       MrpChange[]
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
 }
@@ -82,13 +83,15 @@ model Address {
   customerId String
   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
   label      String // "Warehouse", "Head office"
+  name       String? // company on the bill, or who receives the goods; null = the customer's own name
   line1      String
   line2      String?
   city       String
   state      String
   pincode    String
   phone      String?
-  isDefault  Boolean  @default(false)
+  isDefault  Boolean  @default(false) // the ship-to address checkout starts with
+  isBilling  Boolean  @default(false) // the bill-to address; the same row can be both
   createdAt  DateTime @default(now())
 
   @@index([customerId])
@@ -111,6 +114,7 @@ model Product {
   rates          ProductRate[]
   specialRates   CustomerProductRate[]
   fills          ProductPouchFill[]
+  volumeRates    ProductVolumeRate[]
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt
 }
@@ -135,6 +139,28 @@ model ProductRate {
   createdAt      DateTime @default(now())
 
   @@index([productId, effectiveFrom])
+}
+
+enum VolumeRateKind {
+  RATE // value = the new rate per kg, in paise
+  AMOUNT_OFF // value = paise off the rate per kg
+  PERCENT_OFF // value = basis points off the rate per kg
+}
+
+// A cheaper rate per kg from a quantity of pouches on one order line. Set by
+// the admin per product. The lowest rate a line qualifies for is used.
+model ProductVolumeRate {
+  id        String         @id @default(cuid())
+  productId String
+  product   Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  pouchId   String? // null = any pouch
+  pouch     Pouch?         @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  minQty    Int
+  kind      VolumeRateKind
+  value     Int
+  createdAt DateTime       @default(now())
+
+  @@index([productId, minQty])
 }
 
 // Per-kg rate for bulk (loose, no white label) orders.
@@ -189,30 +215,38 @@ model LabelRate {
 }
 
 model Pouch {
-  id             String             @id @default(cuid())
-  code           String             @unique // name shown everywhere, "4x6" by default
-  type           String? // "Stand-up zip", "Flat", ...
-  widthIn        Float // always stored in inches; `unit` is how the admin enters and sees it
-  heightIn       Float
-  unit           SizeUnit           @default(IN)
-  labelSpecId    String
-  labelSpec      LabelSpec          @relation(fields: [labelSpecId], references: [id])
+  id                 String              @id @default(cuid())
+  code               String              @unique // name shown everywhere, "4x6" by default
+  type               String? // "Stand-up zip", "Flat", ...
+  widthIn            Float // always stored in inches; `unit` is how the admin enters and sees it
+  heightIn           Float
+  unit               SizeUnit            @default(IN)
+  labelSpecId        String
+  labelSpec          LabelSpec           @relation(fields: [labelSpecId], references: [id])
   // Label zone on the mockup, as fractions of the pouch face (0..1).
-  zoneX          Float              @default(0.25)
-  zoneY          Float              @default(0.3)
-  zoneW          Float              @default(0.5)
-  zoneH          Float              @default(0.45)
+  zoneX              Float               @default(0.25)
+  zoneY              Float               @default(0.3)
+  zoneW              Float               @default(0.5)
+  zoneH              Float               @default(0.45)
   // When the photo (PouchImage) last changed; null = the drawn pouch is shown.
-  imageUpdatedAt DateTime?
-  image          PouchImage?
-  minQty         Int                @default(500)
-  qtyStep        Int                @default(100)
-  sortOrder      Int                @default(0)
-  active         Boolean            @default(true)
-  rates          PouchRate[]
-  shippingRates  ShippingRate[]
-  fills          ProductPouchFill[]
-  shippingRules  ShippingRule[]
+  imageUpdatedAt     DateTime?
+  image              PouchImage?
+  // Back of the pouch: its photo, and the area where the product details and MRP are printed.
+  backImageUpdatedAt DateTime?
+  backImage          PouchBackImage?
+  backZoneX          Float               @default(0.12)
+  backZoneY          Float               @default(0.24)
+  backZoneW          Float               @default(0.76)
+  backZoneH          Float               @default(0.5)
+  minQty             Int                 @default(500)
+  qtyStep            Int                 @default(100)
+  sortOrder          Int                 @default(0)
+  active             Boolean             @default(true)
+  rates              PouchRate[]
+  shippingRates      ShippingRate[]
+  fills              ProductPouchFill[]
+  shippingRules      ShippingRule[]
+  volumeRates        ProductVolumeRate[]
 }
 
 enum SizeUnit {
@@ -227,6 +261,15 @@ enum FillMode {
 
 // A photo of the empty pouch, front on. Partners see their label placed on it.
 model PouchImage {
+  pouchId   String   @id
+  pouch     Pouch    @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  data      Bytes
+  mime      String
+  updatedAt DateTime @updatedAt
+}
+
+// The same for the back of the pouch.
+model PouchBackImage {
   pouchId   String   @id
   pouch     Pouch    @relation(fields: [pouchId], references: [id], onDelete: Cascade)
   data      Bytes
@@ -345,6 +388,8 @@ model Order {
   id               String             @id @default(cuid())
   number           String             @unique
   type             OrderType          @default(WHITE_LABEL)
+  // Placed by the team from Test orders. Never counted in sales, never shown to the partner, no alerts.
+  isTest           Boolean            @default(false)
   customerId       String
   customer         Customer           @relation(fields: [customerId], references: [id])
   brandName        String? // no longer asked (2026-12); kept for older orders
@@ -368,6 +413,7 @@ model Order {
   events           OrderStatusEvent[]
   payments         Payment[]
   dispatch         Dispatch?
+  mrpChanges       MrpChange[]
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
@@ -376,30 +422,57 @@ model Order {
 }
 
 model OrderItem {
-  id                String    @id @default(cuid())
-  orderId           String
-  order             Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId         String
-  pouchId           String? // null for bulk lines
+  id                 String    @id @default(cuid())
+  orderId            String
+  order              Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId          String
+  pouchId            String? // null for bulk lines
   // Rate snapshot: never changes after the order is placed.
   // Bulk lines: unit "kg", fillGrams 1000, unit price = rate per kg.
-  unit              String    @default("pcs")
-  productName       String
-  pouchCode         String
-  labelCode         String?
-  fillGrams         Int
-  ratePerKgPaise    Int
-  pouchRatePaise    Int
-  labelRatePaise    Int
-  shippingRatePaise Int
-  unitPricePaise    Int
-  quantity          Int
-  lineTotalPaise    Int
-  hsnCode           String?
-  gstBps            Int
-  artworks          Artwork[]
+  unit               String    @default("pcs")
+  productName        String
+  pouchCode          String
+  labelCode          String?
+  fillGrams          Int
+  ratePerKgPaise     Int
+  // The rate per kg before a quantity rate lowered it; null when none applied.
+  baseRatePerKgPaise Int?
+  pouchRatePaise     Int
+  labelRatePaise     Int
+  shippingRatePaise  Int
+  unitPricePaise     Int
+  quantity           Int
+  lineTotalPaise     Int
+  hsnCode            String?
+  gstBps             Int
+  // The MRP the partner wants printed on the back of the pouch. Null = not given yet.
+  mrpPaise           Int?
+  artworks           Artwork[]
 
   @@index([orderId])
+}
+
+// Every time a partner's MRP for a fruit, pouch and weight is first set or changes.
+model MrpChange {
+  id          String   @id @default(cuid())
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String
+  pouchId     String
+  productName String
+  pouchCode   String
+  fillGrams   Int
+  oldPaise    Int? // null = the first MRP for this fruit, pouch and weight
+  newPaise    Int
+  isTest      Boolean  @default(false)
+  byUserId    String?
+  byName      String?
+  createdAt   DateTime @default(now())
+
+  @@index([customerId, productId, pouchId, fillGrams, createdAt])
+  @@index([createdAt])
 }
 
 model OrderStatusEvent {

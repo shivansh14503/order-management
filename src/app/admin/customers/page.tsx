@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, Plus, Search, X } from "lucide-react";
 import { CustomerFields } from "@/components/customers/customer-form";
+import { PartyFields } from "@/components/customers/party-fields";
 import { AutoSubmitSelect } from "@/components/ui/auto-submit-select";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -32,7 +33,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
         paymentTerm: true,
         _count: { select: { users: true } },
         orders: {
-          where: { status: { not: "CANCELLED" } },
+          where: { isTest: false, status: { not: "CANCELLED" } },
           select: { totalPaise: true, placedAt: true, payments: { select: { amountPaise: true } } },
           orderBy: { placedAt: "desc" },
         },
@@ -168,13 +169,14 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
         <SidePanel title="Add a customer" closeHref="/admin/customers">
           <form action={createCustomer} className="flex flex-col gap-4">
             <CustomerFields terms={terms} />
+            <PartyFields same />
             <div className="flex flex-wrap gap-3">
               <Button type="submit">Add customer</Button>
               <ButtonLink href="/admin/customers" variant="outline" scroll={false}>
                 Cancel
               </ButtonLink>
             </div>
-            <p className="text-sm text-ink/70">Next you can add their login and delivery addresses.</p>
+            <p className="text-sm text-ink/70">Next you can create their login. More delivery addresses can be added on their page.</p>
           </form>
         </SidePanel>
       ) : null}

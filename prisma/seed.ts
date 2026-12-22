@@ -192,7 +192,7 @@ async function seedUsers() {
           email: partnerEmail,
           paymentTermId: term?.id,
           addresses: {
-            create: [{ label: "Warehouse", line1: "Plot 12, Sector 18", city: "Gurugram", state: "Haryana", pincode: "122015", isDefault: true }],
+            create: [{ label: "Warehouse", line1: "Plot 12, Sector 18", city: "Gurugram", state: "Haryana", pincode: "122015", isDefault: true, isBilling: true }],
           },
         },
       }));

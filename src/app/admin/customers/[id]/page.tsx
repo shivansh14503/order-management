@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pencil, X } from "lucide-react";
 import { AddressForm } from "@/components/customers/address-form";
+import { PartyFields } from "@/components/customers/party-fields";
 import { CustomerFields } from "@/components/customers/customer-form";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
@@ -17,6 +18,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { formatDay, formatShortDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatPaise, formatRupees } from "@/lib/format";
+import { partyAddresses } from "@/lib/party";
 import {
   addSpecialRate,
   createLogin,
@@ -25,6 +27,7 @@ import {
   resetPassword,
   setLoginActive,
   updateCustomer,
+  updateParties,
 } from "../actions";
 
 export const metadata: Metadata = { title: "Customer" };
@@ -48,7 +51,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         addresses: { orderBy: { createdAt: "asc" } },
         users: { orderBy: { createdAt: "asc" } },
         specialRates: { include: { product: true }, orderBy: { effectiveFrom: "desc" } },
-        orders: { orderBy: { placedAt: "desc" }, include: { payments: { select: { amountPaise: true } } } },
+        orders: { where: { isTest: false }, orderBy: { placedAt: "desc" }, include: { payments: { select: { amountPaise: true } } } },
         paymentTerm: true,
       },
     }),
@@ -63,6 +66,10 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   const totalValue = live.reduce((s, o) => s + o.totalPaise, 0);
   const totalDue = live.reduce((s, o) => s + dueOf(o), 0);
   const lastOrder = c.orders[0]?.placedAt;
+  const { billing, shipping } = partyAddresses(c.addresses);
+  // The key redraws the form with the saved values after a save.
+  const parties = { billing, shipping, same: billing?.id === shipping?.id, key: JSON.stringify([billing, shipping]) };
+  const otherAddresses = c.addresses.filter((a) => a.id !== billing?.id && a.id !== shipping?.id);
   const tabField = <input type="hidden" name="tab" value={tab} />;
 
   return (
@@ -251,13 +258,25 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
       {tab === "addresses" ? (
         <>
       <LeafCard tone="white">
-        <CardTitle>Delivery addresses</CardTitle>
+        <CardTitle>Bill to and ship to</CardTitle>
+        <p className="mt-1 text-sm text-ink/70">Filled in for the partner at checkout. They can still change them for one order.</p>
+        <form action={updateParties} className="mt-4 flex flex-col gap-4">
+          {tabField}
+          <input type="hidden" name="customerId" value={c.id} />
+          <PartyFields key={parties.key} billing={parties.billing} shipping={parties.shipping} same={parties.same} />
+          <Button type="submit" className="w-fit">
+            Save bill to and ship to
+          </Button>
+        </form>
+      </LeafCard>
+      <LeafCard tone="white">
+        <CardTitle>Other delivery addresses</CardTitle>
+        <p className="mt-1 text-sm text-ink/70">Partners can pick one of these at checkout instead.</p>
         <ul className="mt-3 grid gap-3 md:grid-cols-2">
-          {c.addresses.map((a) => (
+          {otherAddresses.map((a) => (
             <li key={a.id} className="leaf flex justify-between gap-3 bg-mint-soft p-4 text-sm">
               <span>
                 <span className="font-bold">{a.label}</span>
-                {a.isDefault ? <span className="ml-2 rounded-pill bg-mint px-2 text-xs">Default</span> : null}
                 <span className="block">
                   {a.line1}
                   {a.line2 ? `, ${a.line2}` : ""}, {a.city}, {a.state} {a.pincode}

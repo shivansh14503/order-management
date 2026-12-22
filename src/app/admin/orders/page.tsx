@@ -36,7 +36,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
     take: 300,
     include: { customer: { select: { companyName: true } }, items: { select: { productName: true, pouchCode: true, quantity: true, unit: true } }, payments: { select: { amountPaise: true } } },
   });
-  const counts = await db.order.groupBy({ by: ["status"], _count: true });
+  const counts = await db.order.groupBy({ by: ["status"], where: { isTest: false }, _count: true });
   const count = (s: Status) => counts.find((c) => c.status === s)?._count ?? 0;
   const groupCount = (g: OrderGroup) => ORDER_GROUPS[g].statuses.reduce((n, s) => n + count(s), 0);
   const total = counts.reduce((n, c) => n + c._count, 0);

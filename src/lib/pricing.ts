@@ -75,6 +75,16 @@ export function rupeesToPaise(input: string): number | null {
   return Number(whole) * 100 + Number(frac.padEnd(2, "0"));
 }
 
+/** The largest MRP accepted, to catch a slipped digit: Rs. 1,00,000. */
+export const MAX_MRP_PAISE = 10_000_000;
+
+/** Returns an error message, or null if this can be printed as an MRP. */
+export function checkMrp(paise: number | null): string | null {
+  if (paise == null || !Number.isInteger(paise) || paise <= 0) return "Enter the MRP in rupees, like 99 or 99.50";
+  if (paise > MAX_MRP_PAISE) return "That MRP is too high. Enter the price of one pouch.";
+  return null;
+}
+
 /** Bulk lines are whole kilograms at the bulk rate per kg. */
 export function checkBulkKg(kg: number, rule: { minKg: number; stepKg: number }): string | null {
   if (!Number.isInteger(kg) || kg <= 0) return "Enter whole kilograms";

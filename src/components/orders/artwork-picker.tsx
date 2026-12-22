@@ -1,8 +1,9 @@
 "use client";
 
 import { Upload } from "lucide-react";
-import { useRef, useState } from "react";
-import { DEFAULT_PLACEMENT, PouchMockup, type Placement } from "./pouch-mockup";
+import { useRef, useState, type ReactNode } from "react";
+import { displayName } from "@/lib/sizes";
+import { DEFAULT_PLACEMENT, PouchBackMockup, PouchMockup, type BackDetails, type Placement } from "./pouch-mockup";
 
 export type UploadedFile = { key: string; name: string; mime: string; size: number };
 
@@ -15,21 +16,26 @@ export type PouchShape = {
   labelHeightIn: number;
   /** Photo of the empty pouch, if the admin uploaded one. */
   imageUrl?: string | null;
+  back: { zone: { x: number; y: number; w: number; h: number }; imageUrl: string | null };
 };
 
-/** Upload a label, see it on the pouch and nudge it inside the label zone. */
+/** Upload a label, see both sides of the pouch and nudge the label inside its zone on the front. */
 export function ArtworkPicker({
   pouch,
-  caption,
+  back,
   value,
   placement,
   onChange,
+  children,
 }: {
   pouch: PouchShape;
-  caption: string;
+  /** What is printed on the back. */
+  back: BackDetails;
   value: UploadedFile | null;
   placement: Placement;
   onChange: (file: UploadedFile | null, placement: Placement) => void;
+  /** Shown beside the upload box, under the back of the pouch. */
+  children?: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,8 +79,9 @@ export function ArtworkPicker({
         imageUrl={value ? `/api/files/${value.key}` : null}
         isPdf={value?.mime === "application/pdf"}
         placement={placement}
-        caption={caption}
+        caption={`Front, with your ${displayName(pouch.labelCode)} label`}
       />
+      <PouchBackMockup widthIn={pouch.widthIn} heightIn={pouch.heightIn} back={pouch.back} details={back} caption="Back, with your MRP" />
       <div className="flex flex-col gap-4">
         <div
           className="flex flex-col items-center gap-3 rounded-field border-2 border-dashed border-ocean/50 bg-white p-6 text-center"
@@ -112,6 +119,16 @@ export function ArtworkPicker({
             </p>
           ) : null}
         </div>
+        {value && value.mime !== "application/pdf" ? (
+          <div className="grid grid-cols-3 gap-3">
+            {slider("scale", "Size", 0.4, 1.2)}
+            {slider("x", "Left / right", 0, 1)}
+            {slider("y", "Up / down", 0, 1)}
+          </div>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-4">
+        {children}
         <div className="rounded-field bg-mint-soft p-4 text-sm">
           <p className="font-bold">Label spec</p>
           <ul className="mt-1 list-disc pl-5 text-ink/80">
@@ -122,13 +139,6 @@ export function ArtworkPicker({
             <li>Keep text 3 mm inside the edges.</li>
           </ul>
         </div>
-        {value && value.mime !== "application/pdf" ? (
-          <div className="grid grid-cols-3 gap-3">
-            {slider("scale", "Size", 0.4, 1.2)}
-            {slider("x", "Left / right", 0, 1)}
-            {slider("y", "Up / down", 0, 1)}
-          </div>
-        ) : null}
       </div>
     </div>
   );

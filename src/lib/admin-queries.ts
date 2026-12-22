@@ -6,7 +6,7 @@ import { STATUSES, type Status } from "@/lib/workflow";
 type Params = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v.trim() : "");
 
-/** Filters on the orders list, shared by the page and its CSV download. */
+/** Filters on the orders list (test orders are listed under Test orders), shared by the page and its CSV download. */
 export function orderFilters(sp: Params) {
   const status = STATUSES.includes(one(sp.status) as Status) ? (one(sp.status) as Status) : null;
   const group: OrderGroup | null = !status && isOrderGroup(one(sp.group)) ? (one(sp.group) as OrderGroup) : null;
@@ -17,6 +17,7 @@ export function orderFilters(sp: Params) {
 export function ordersWhere({ status, group, q }: ReturnType<typeof orderFilters>, onlyStatuses?: Status[]): Prisma.OrderWhereInput {
   const statuses = group ? [...ORDER_GROUPS[group].statuses] : onlyStatuses;
   return {
+    isTest: false,
     ...(status ? { status } : statuses ? { status: { in: statuses } } : {}),
     ...(q
       ? {

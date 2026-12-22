@@ -36,12 +36,12 @@ export function reportRange(sp: Record<string, string | string[] | undefined>) {
 export async function salesReport({ from, to }: { from: Date; to: Date }) {
   const [items, pending, unpaid] = await Promise.all([
     db.orderItem.findMany({
-      where: { order: { placedAt: { gte: from, lt: to }, status: { not: "CANCELLED" } } },
+      where: { order: { isTest: false, placedAt: { gte: from, lt: to }, status: { not: "CANCELLED" } } },
       include: { order: { select: { customerId: true, customer: { select: { companyName: true } } } } },
     }),
-    db.orderItem.findMany({ where: { order: { status: { in: PENDING_PRODUCTION } } } }),
+    db.orderItem.findMany({ where: { order: { isTest: false, status: { in: PENDING_PRODUCTION } } } }),
     db.order.findMany({
-      where: { status: { not: "CANCELLED" } },
+      where: { isTest: false, status: { not: "CANCELLED" } },
       include: { customer: { select: { companyName: true } }, payments: { select: { amountPaise: true } } },
       orderBy: { placedAt: "asc" },
     }),
@@ -106,7 +106,7 @@ export async function monthlySales(now = new Date()) {
     });
   }
   const orders = await db.order.findMany({
-    where: { placedAt: { gte: months[0].from, lt: months[11].to }, status: { not: "CANCELLED" } },
+    where: { isTest: false, placedAt: { gte: months[0].from, lt: months[11].to }, status: { not: "CANCELLED" } },
     select: { placedAt: true, subtotalPaise: true },
   });
   for (const o of orders) {

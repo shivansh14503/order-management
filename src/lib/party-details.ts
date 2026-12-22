@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { EMPTY_BILL_TO, EMPTY_SHIP_TO, type BillToValue, type ShipToValue } from "@/lib/party";
+import { EMPTY_BILL_TO, EMPTY_SHIP_TO, partyAddresses, type BillToValue, type ShipToValue } from "@/lib/party";
 
 export type PartyDetails = {
   billTo: BillToValue;
@@ -27,13 +27,13 @@ export async function getPartyDetails(customerId: string): Promise<PartyDetails>
   const tally = await lookupTallyParty(customer);
   if (tally) return { ...tally, source: "tally" };
 
-  const a = customer.addresses[0];
-  const place = a
-    ? { line1: a.line1, line2: a.line2 ?? "", city: a.city, state: a.state, pincode: a.pincode, phone: a.phone ?? customer.phone ?? "" }
-    : { ...EMPTY_SHIP_TO, phone: customer.phone ?? "" };
+  const { billing, shipping } = partyAddresses(customer.addresses);
+  const place = (a: (typeof customer.addresses)[number] | null) =>
+    a ? { line1: a.line1, line2: a.line2 ?? "", city: a.city, state: a.state, pincode: a.pincode, phone: a.phone ?? customer.phone ?? "" }
+      : { ...EMPTY_SHIP_TO, phone: customer.phone ?? "" };
   return {
-    billTo: { ...EMPTY_BILL_TO, ...place, name: customer.companyName, gstin: customer.gstin ?? "", email: customer.email ?? "" },
-    shipTo: { ...place, name: customer.contactName || customer.companyName },
+    billTo: { ...EMPTY_BILL_TO, ...place(billing), name: billing?.name || customer.companyName, gstin: customer.gstin ?? "", email: customer.email ?? "" },
+    shipTo: { ...place(shipping), name: shipping?.name || customer.contactName || customer.companyName },
     source: "profile",
   };
 }

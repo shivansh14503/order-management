@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { csv, customerFilters, customersWhere, orderFilters, ordersWhere, rupees } from "@/lib/admin-queries";
 import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { mrpLogFilters, mrpLogWhere } from "@/lib/mrp-log";
 import { reportRange, salesReport } from "@/lib/reports";
 import { STATUS_LABEL, type Status } from "@/lib/workflow";
 
@@ -50,7 +51,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/admin/export/[ki
       orderBy: { companyName: "asc" },
       include: {
         paymentTerm: true,
-        orders: { where: { status: { not: "CANCELLED" } }, select: { totalPaise: true, placedAt: true, payments: { select: { amountPaise: true } } }, orderBy: { placedAt: "desc" } },
+        orders: { where: { isTest: false, status: { not: "CANCELLED" } }, select: { totalPaise: true, placedAt: true, payments: { select: { amountPaise: true } } }, orderBy: { placedAt: "desc" } },
       },
     });
     rows = [
@@ -75,6 +76,18 @@ export async function GET(req: Request, ctx: RouteContext<"/api/admin/export/[ki
       }),
     ];
     name = "customers";
+  } else if (kind === "mrp-log") {
+    const changes = await db.mrpChange.findMany({
+      where: mrpLogWhere(mrpLogFilters(sp)),
+      orderBy: { createdAt: "desc" },
+      take: 5000,
+      include: { customer: { select: { companyName: true } }, order: { select: { number: true } } },
+    });
+    rows = [
+      ["Date", "Partner", "Fruit", "Pouch", "Weight (g)", "Old MRP (Rs)", "New MRP (Rs)", "Changed by", "Order"],
+      ...changes.map((c) => [ymd(c.createdAt), c.customer.companyName, c.productName, c.pouchCode, c.fillGrams, c.oldPaise != null ? rupees(c.oldPaise) : "", rupees(c.newPaise), c.byName, c.order.number]),
+    ];
+    name = "mrp-log";
   } else if (kind === "sales-partners" || kind === "sales-lines" || kind === "outstanding") {
     const range = reportRange(sp);
     const r = await salesReport(range);

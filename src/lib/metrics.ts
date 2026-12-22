@@ -39,13 +39,14 @@ export async function dashboardData(period: DashboardPeriod = "month") {
   const monthStart = periodStartIST(period, now);
   const [open, monthCount, shipped, byStatus, recent, failedAlerts, quarter] = await Promise.all([
     db.order.findMany({
-      where: { status: { notIn: ["DELIVERED", "CANCELLED"] } },
+      where: { isTest: false, status: { notIn: ["DELIVERED", "CANCELLED"] } },
       include: { customer: { select: { companyName: true, creditLimitPaise: true } }, payments: { select: { amountPaise: true } }, dispatch: true },
     }),
-    db.order.count({ where: { placedAt: { gte: monthStart }, status: { not: "CANCELLED" } } }),
-    db.orderItem.aggregate({ where: { order: { dispatch: { dispatchedAt: { gte: monthStart } } } }, _sum: { quantity: true } }),
-    db.order.groupBy({ by: ["status"], _count: true }),
+    db.order.count({ where: { isTest: false, placedAt: { gte: monthStart }, status: { not: "CANCELLED" } } }),
+    db.orderItem.aggregate({ where: { order: { isTest: false, dispatch: { dispatchedAt: { gte: monthStart } } } }, _sum: { quantity: true } }),
+    db.order.groupBy({ by: ["status"], where: { isTest: false }, _count: true }),
     db.order.findMany({
+      where: { isTest: false },
       orderBy: { placedAt: "desc" },
       take: 6,
       include: { customer: { select: { companyName: true } }, items: { select: { productName: true, pouchCode: true, quantity: true, unit: true } } },
@@ -53,7 +54,7 @@ export async function dashboardData(period: DashboardPeriod = "month") {
     db.notificationLog.count({ where: { status: "FAILED", createdAt: { gte: new Date(now.getTime() - 7 * 864e5) } } }),
     db.order.groupBy({
       by: ["customerId"],
-      where: { placedAt: { gte: monthStart }, status: { not: "CANCELLED" } },
+      where: { isTest: false, placedAt: { gte: monthStart }, status: { not: "CANCELLED" } },
       _sum: { totalPaise: true },
       orderBy: { _sum: { totalPaise: "desc" } },
       take: 5,

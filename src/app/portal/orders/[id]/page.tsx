@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArtworkBadge, ArtworkHistory, BillTo, ItemsTable, LatestArtwork, ShipTo, StageTracker, Timeline } from "@/components/orders/order-parts";
+import { MrpEditor } from "@/components/orders/mrp-editor";
 import { ReuploadArtwork } from "@/components/orders/reupload-artwork";
 import { StatusPill } from "@/components/orders/status-pill";
 import { Flash } from "@/components/ui/flash";
@@ -10,7 +11,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { formatDay } from "@/lib/dates";
 import { formatCount, formatPaise } from "@/lib/format";
 import { getOrderView } from "@/lib/order-view";
-import { customerCanUpload } from "@/lib/workflow";
+import { customerCanUpload, isArtworkStage } from "@/lib/workflow";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -37,6 +38,7 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
       {order.items.filter((item) => item.unit === "pcs").map((item) => {
         const latest = item.artworks[0];
         const canUpload = customerCanUpload(order.status, latest?.status ?? null);
+        const back = { productName: item.productName, fillGrams: item.fillGrams, mrpPaise: item.mrpPaise };
         const lastComment = latest?.reviews.at(-1)?.comment;
         const caption = `${item.productName} ${item.pouchCode} · ${item.fillGrams} g · ${formatCount(item.quantity)} pcs`;
         return (
@@ -50,11 +52,12 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
                 <b>Changes requested:</b> {lastComment}
               </p>
             ) : null}
+            <MrpEditor orderItemId={item.id} mrpPaise={item.mrpPaise} canEdit={isArtworkStage(order.status)} />
             {canUpload ? (
-              <ReuploadArtwork orderItemId={item.id} pouch={item.pouch} caption={caption} />
+              <ReuploadArtwork orderItemId={item.id} pouch={item.pouch} back={back} />
             ) : (
-              <div className="grid gap-5 md:grid-cols-2">
-                <LatestArtwork art={latest} pouch={item.pouch} caption={latest ? `Version ${latest.version}` : caption} />
+              <div className="flex flex-col gap-5">
+                <LatestArtwork art={latest} pouch={item.pouch} back={back} caption={latest ? `Version ${latest.version}` : "no label yet"} />
                 <div>
                   <h3 className="mb-2 text-xs uppercase tracking-[1px] text-ink/70">Artwork versions</h3>
                   <ArtworkHistory artworks={item.artworks} />

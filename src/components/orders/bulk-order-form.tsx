@@ -19,12 +19,15 @@ export function BulkOrderForm({
   rule,
   termName,
   orderTerms,
+  testCustomerId = null,
 }: {
   products: Product[];
   addresses: Address[];
   rule: { minKg: number; stepKg: number };
   termName: string;
   orderTerms: string;
+  /** Set when the team is placing a test order as this partner. */
+  testCustomerId?: string | null;
 }) {
   const [lines, setLines] = useState<{ productId: string; kg: number }[]>([]);
   const [addressId, setAddressId] = useState(addresses.find((a) => a.isDefault)?.id ?? addresses[0]?.id ?? "");
@@ -47,7 +50,7 @@ export function BulkOrderForm({
   }
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="flex flex-col gap-6">
         <section className="leaf bg-mint-soft p-6">
           <h2 className="text-[27px] text-leaf">1. Pick your fruits</h2>
@@ -116,9 +119,9 @@ export function BulkOrderForm({
           <h2 className="text-[27px] text-leaf">3. Delivery and confirm</h2>
           {addresses.length === 0 ? (
             <p className="text-sm">
-              You have no saved address.{" "}
-              <Link href="/portal/profile" className="text-ocean underline">
-                Add one in your profile
+              {testCustomerId ? "This partner has no saved address." : "You have no saved address."}{" "}
+              <Link href={testCustomerId ? `/admin/customers/${testCustomerId}?tab=addresses` : "/portal/profile"} className="text-ocean underline">
+                {testCustomerId ? "Add one on their page" : "Add one in your profile"}
               </Link>
               .
             </p>
@@ -154,7 +157,7 @@ export function BulkOrderForm({
             onClick={() =>
               start(async () => {
                 setError(null);
-                const res = await placeBulkOrder({ lines: lines.map(({ productId, kg }) => ({ productId, kg })), addressId, notes, acceptTerms: accept });
+                const res = await placeBulkOrder({ lines: lines.map(({ productId, kg }) => ({ productId, kg })), addressId, notes, acceptTerms: accept }, testCustomerId);
                 if (res?.error) setError(res.error);
               })
             }

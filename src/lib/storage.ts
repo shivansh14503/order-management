@@ -222,6 +222,11 @@ export async function confirmDirectUpload(key: string): Promise<{ ok: true; size
   return { ok: true, size: found.size, mime: kind.mime };
 }
 
+/** Delete a stored file. A file that is already gone is fine. */
+export function removeFile(key: string) {
+  return driver().remove(key);
+}
+
 /** Move a file to a new prefix, keeping its name. Returns the new key. */
 export async function moveFile(key: string, newPrefix: string): Promise<string> {
   const to = checkKey(`${newPrefix}/${key.split("/").pop()}`);
