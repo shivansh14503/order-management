@@ -1,5 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { lacksFssai } from "@/lib/onboarding";
+import { getPartnerSetup } from "@/lib/partner-setup";
 import { advanceDuePaise, productionBlocker, type Status } from "@/lib/workflow";
 
 /** Start of the current month in India time. */
@@ -37,10 +39,11 @@ export function periodStartIST(period: DashboardPeriod, now = new Date()) {
 export async function dashboardData(period: DashboardPeriod = "month") {
   const now = new Date();
   const monthStart = periodStartIST(period, now);
-  const [open, monthCount, shipped, byStatus, recent, failedAlerts, quarter] = await Promise.all([
+  const [setup, open, monthCount, shipped, byStatus, recent, failedAlerts, quarter] = await Promise.all([
+    getPartnerSetup(),
     db.order.findMany({
       where: { isTest: false, status: { notIn: ["DELIVERED", "CANCELLED"] } },
-      include: { customer: { select: { companyName: true, creditLimitPaise: true } }, payments: { select: { amountPaise: true } }, dispatch: true },
+      include: { customer: { select: { companyName: true, creditLimitPaise: true, hasFssai: true, fssaiNumber: true } }, payments: { select: { amountPaise: true } }, dispatch: true },
     }),
     db.order.count({ where: { isTest: false, placedAt: { gte: monthStart }, status: { not: "CANCELLED" } } }),
     db.orderItem.aggregate({ where: { order: { isTest: false, dispatch: { dispatchedAt: { gte: monthStart } } } }, _sum: { quantity: true } }),
@@ -88,6 +91,7 @@ export async function dashboardData(period: DashboardPeriod = "month") {
         totalPaise: o.totalPaise,
         paidPaise: paid,
         creditLimitPaise: o.customer.creditLimitPaise,
+        fssaiHold: lacksFssai(o.customer) && setup.noFssai === "hold",
       });
       actions.push({ ...base, kind: block ? "payment" : "start", text: block ?? "Ready for production" });
     }

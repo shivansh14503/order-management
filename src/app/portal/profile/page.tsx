@@ -2,21 +2,27 @@ import type { Metadata } from "next";
 import { X } from "lucide-react";
 import { removeAddress } from "@/app/admin/customers/actions";
 import { AddressForm } from "@/components/customers/address-form";
+import { FileLinks } from "@/components/onboarding/details";
 import { Flash } from "@/components/ui/flash";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
-import { getCurrentUser } from "@/lib/auth";
+import { requirePartner } from "@/lib/auth";
+import { formatShortDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatPaise } from "@/lib/format";
 import { whatsappLink } from "@/lib/links";
+import { FSSAI_FILE, fssaiKind, lacksFssai } from "@/lib/onboarding";
+import { AddFssai } from "./add-fssai";
 
 export const metadata: Metadata = { title: "Profile" };
 
 export default async function ProfilePage({ searchParams }: PageProps<"/portal/profile">) {
-  const [user, sp] = await Promise.all([getCurrentUser(), searchParams]);
+  const [user, sp] = await Promise.all([requirePartner(), searchParams]);
   const c = await db.customer.findUniqueOrThrow({
-    where: { id: user!.customer!.id },
-    include: { addresses: { orderBy: { createdAt: "asc" } }, paymentTerm: true },
+    where: { id: user.customer.id },
+    include: { addresses: { orderBy: { createdAt: "asc" } }, paymentTerm: true, documents: { orderBy: { createdAt: "asc" } } },
   });
+
+  const documents = c.documents.filter((d) => d.kind !== FSSAI_FILE);
 
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-[15px] py-10 md:px-[50px]">
@@ -30,6 +36,12 @@ export default async function ProfilePage({ searchParams }: PageProps<"/portal/p
             <dd>{c.companyName}</dd>
             <dt className="text-ink/70">GSTIN</dt>
             <dd>{c.gstin ?? "Not given"}</dd>
+            {c.pan ? (
+              <>
+                <dt className="text-ink/70">PAN</dt>
+                <dd>{c.pan}</dd>
+              </>
+            ) : null}
             <dt className="text-ink/70">Alerts email</dt>
             <dd>{c.email ?? "Not given"}</dd>
             <dt className="text-ink/70">WhatsApp</dt>
@@ -79,6 +91,31 @@ export default async function ProfilePage({ searchParams }: PageProps<"/portal/p
           </ul>
           <AddressForm />
         </LeafCard>
+        {/* Customers who were never asked for FSSAI don't see this. */}
+        {c.hasFssai !== null || c.fssaiNumber ? (
+          <LeafCard tone={lacksFssai(c) ? "pineapple" : "white"} id="fssai" className="scroll-mt-6">
+            <CardTitle>FSSAI</CardTitle>
+            {c.fssaiNumber ? (
+              <>
+                <p className="my-3 text-[15px]">
+                  {fssaiKind(c.fssaiNumber)} <b>{c.fssaiNumber}</b>
+                  {c.fssaiValidUntil ? <span className="block text-ink/70">Valid until {formatShortDay(c.fssaiValidUntil)}</span> : null}
+                </p>
+                <FileLinks files={c.documents.filter((d) => d.kind === FSSAI_FILE)} />
+              </>
+            ) : (
+              <AddFssai />
+            )}
+          </LeafCard>
+        ) : null}
+        {documents.length ? (
+          <LeafCard tone="white">
+            <CardTitle>Documents</CardTitle>
+            <div className="mt-3">
+              <FileLinks files={documents} />
+            </div>
+          </LeafCard>
+        ) : null}
       </div>
     </div>
   );

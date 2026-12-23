@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { uploadArtworkVersion } from "@/app/portal/orders/actions";
-import { ArtworkPicker, type PouchShape, type UploadedFile } from "./artwork-picker";
+import type { UploadedFile } from "@/lib/upload-client";
+import { ArtworkPicker, type PouchShape } from "./artwork-picker";
 import { DEFAULT_PLACEMENT, type BackDetails, type Placement } from "./pouch-mockup";
 
 export function ReuploadArtwork({ orderItemId, pouch, back }: { orderItemId: string; pouch: PouchShape; back: BackDetails }) {

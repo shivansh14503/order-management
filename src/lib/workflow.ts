@@ -61,7 +61,11 @@ export type PaymentFacts = {
   /** For credit terms: amount the customer owes on other open orders. */
   otherOutstandingPaise?: number;
   creditLimitPaise?: number | null;
+  /** The partner has no FSSAI number yet and Settings says to hold their packing. */
+  fssaiHold?: boolean;
 };
+
+export const FSSAI_HOLD = "This partner hasn't added their FSSAI number yet";
 
 export function advanceDuePaise(f: Pick<PaymentFacts, "termType" | "advancePct" | "totalPaise">): number {
   if (f.termType === "CREDIT") return 0;
@@ -71,6 +75,10 @@ export function advanceDuePaise(f: Pick<PaymentFacts, "termType" | "advancePct" 
 
 /** Why the order can't start production, or null if it can. */
 export function productionBlocker(f: PaymentFacts): string | null {
+  return [f.fssaiHold ? FSSAI_HOLD : null, paymentBlocker(f)].filter(Boolean).join(". ") || null;
+}
+
+function paymentBlocker(f: PaymentFacts): string | null {
   if (f.termType === "CREDIT") {
     if (f.creditLimitPaise == null) return null;
     const exposure = (f.otherOutstandingPaise ?? 0) + f.totalPaise - f.paidPaise;

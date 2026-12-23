@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { formatShortDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatRupees } from "@/lib/format";
+import { SETUP_STATUS } from "@/lib/onboarding";
 
 export const metadata: Metadata = { title: "Search" };
 
@@ -93,11 +94,11 @@ export default async function SearchPage({ searchParams }: PageProps<"/admin/sea
                 {customers.map((c) => (
                   <li key={c.id} className="relative py-3 hover:bg-mint-soft">
                     <Link href={`/admin/customers/${c.id}`} className="font-bold text-ocean no-underline after:absolute after:inset-0">
-                      {c.companyName}
+                      {c.companyName || c.contactName || c.email}
                     </Link>
                     <span className="block text-sm text-ink/70">
                       {[c.contactName, c.email].filter(Boolean).join(" · ")}
-                      {c.active ? "" : " · inactive"}
+                      {c.portalOpen ? (c.active ? "" : " · inactive") : ` · ${SETUP_STATUS[c.onboarding].label.toLowerCase()}`}
                     </span>
                   </li>
                 ))}

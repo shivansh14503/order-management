@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Pencil, X } from "lucide-react";
 import { AddressForm } from "@/components/customers/address-form";
 import { PartyFields } from "@/components/customers/party-fields";
 import { CustomerFields } from "@/components/customers/customer-form";
+import { FileLinks } from "@/components/onboarding/details";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
 import { Input, Label, Select, todayIST } from "@/components/ui/inputs";
@@ -53,12 +54,14 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         specialRates: { include: { product: true }, orderBy: { effectiveFrom: "desc" } },
         orders: { where: { isTest: false }, orderBy: { placedAt: "desc" }, include: { payments: { select: { amountPaise: true } } } },
         paymentTerm: true,
+        documents: { orderBy: { createdAt: "asc" } },
       },
     }),
     db.paymentTerm.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
     db.product.findMany({ orderBy: { name: "asc" } }),
   ]);
   if (!c) notFound();
+  if (!c.portalOpen) redirect(`/admin/customers/${c.id}/setup`);
   const now = new Date();
   const tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as TabKey) : "overview";
   const live = c.orders.filter((o) => o.status !== "CANCELLED");
@@ -78,6 +81,16 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         ← All customers
       </Link>
       <PageHeader title={c.companyName} subtitle={`${c.paymentTerm?.name ?? "Default payment term"}${c.active ? "" : " · inactive"}`} />
+      {c.onboarding === "APPROVED" ? null : (
+        <LeafCard tone="orange" className="flex flex-wrap items-center justify-between gap-3 py-4">
+          <p className="text-[15px]">
+            <b>{c.onboarding === "SENT" ? "Their details are waiting to be checked." : "You asked them for a fix."}</b> They can already order.
+          </p>
+          <ButtonLink href={`/admin/customers/${c.id}/setup`} size="sm" className="min-h-11">
+            {c.onboarding === "SENT" ? "Check" : "See it"}
+          </ButtonLink>
+        </LeafCard>
+      )}
       <section aria-label="Summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
           { label: "Orders", value: String(live.length), tone: "bg-pineapple" },
@@ -148,6 +161,17 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               </dd>
               <dt className="text-ink/60">GSTIN</dt>
               <dd>{c.gstin ?? "–"}</dd>
+              {c.pan ? (
+                <>
+                  <dt className="text-ink/60">PAN</dt>
+                  <dd>{c.pan}</dd>
+                </>
+              ) : null}
+              <dt className="text-ink/60">FSSAI</dt>
+              <dd>
+                {c.fssaiNumber ?? (c.hasFssai === false ? <span className="text-danger">Not yet</span> : "–")}
+                {c.fssaiValidUntil ? <span className={`block text-xs ${c.fssaiValidUntil < now ? "text-danger" : "text-ink/60"}`}>Valid until {formatShortDay(c.fssaiValidUntil)}</span> : null}
+              </dd>
               <dt className="text-ink/60">Type</dt>
               <dd>{c.type === "BULK" ? "Bulk" : "White label"}</dd>
               <dt className="text-ink/60">Payment term</dt>
@@ -170,6 +194,12 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               </dd>
             </dl>
             {c.notes ? <p className="mt-3 rounded-field bg-white p-3 text-sm">{c.notes}</p> : null}
+            {c.documents.length ? (
+              <div className="mt-4 rounded-field bg-white p-4">
+                <p className="mb-1 font-bold">Documents</p>
+                <FileLinks files={c.documents} />
+              </div>
+            ) : null}
           </LeafCard>
         </div>
       ) : null}

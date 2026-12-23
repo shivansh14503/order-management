@@ -25,7 +25,12 @@ export function DateInput({
   required,
   className,
   "aria-label": ariaLabel,
+  id,
+  onValueChange,
 }: {
+  id?: string;
+  /** Called with yyyy-mm-dd, or "" while the text isn't a full date. */
+  onValueChange?: (iso: string) => void;
   name: string;
   defaultValue?: string;
   required?: boolean;
@@ -39,6 +44,7 @@ export function DateInput({
   return (
     <span className={cn("relative inline-flex w-44 items-center", className)}>
       <input
+        id={id}
         type="text"
         inputMode="numeric"
         placeholder="dd/mm/yyyy"
@@ -50,6 +56,7 @@ export function DateInput({
           setText(next);
           const parsed = toIso(next);
           setIso(parsed);
+          onValueChange?.(parsed);
           e.target.setCustomValidity(next && !parsed ? "Use dd/mm/yyyy, like 19/12/2026" : "");
         }}
         className="min-h-[45px] w-full rounded-field border border-ink bg-white py-0 pl-[15px] pr-11 text-base tracking-[0.4px] text-ink outline-none focus:shadow-focus"
@@ -64,6 +71,7 @@ export function DateInput({
         onChange={(e) => {
           setIso(e.target.value);
           setText(toDisplay(e.target.value));
+          onValueChange?.(e.target.value);
         }}
         className="pointer-events-none absolute bottom-0 right-3 size-px opacity-0"
       />

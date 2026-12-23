@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { createLogin, resetPassword, setLoginActive } from "@/app/admin/customers/actions";
 import { Button } from "@/components/ui/button";
@@ -41,6 +42,9 @@ export default async function SettingsPage() {
             {x.label}
           </a>
         ))}
+        <Link href="/admin/settings/partners" className="rounded-pill bg-leaf-deep px-4 py-1.5 text-white no-underline hover:bg-leaf-deep/90">
+          Partner setup
+        </Link>
       </nav>
       <form action={saveCompany} className="flex flex-col gap-6">
         <LeafCard tone="white" id="company" className="scroll-mt-6">

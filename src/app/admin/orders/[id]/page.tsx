@@ -16,6 +16,8 @@ import { formatDay } from "@/lib/dates";
 import { formatCount, formatPaise } from "@/lib/format";
 import { getOrderView } from "@/lib/order-view";
 import { outstandingPaise } from "@/lib/orders";
+import { lacksFssai } from "@/lib/onboarding";
+import { getPartnerSetup } from "@/lib/partner-setup";
 import { getSettings, listSetting } from "@/lib/settings";
 import { canCancel, customerCanUpload, dispatchBlocker, isArtworkStage, MANUAL_NEXT, productionBlocker, STATUS_LABEL } from "@/lib/workflow";
 import { advanceStatus, approveAllArtwork, cancelOrder, deleteTestOrder, dispatchOrder, recordPayment, reviewArtwork } from "../actions";
@@ -24,7 +26,7 @@ export const metadata: Metadata = { title: "Order" };
 
 export default async function AdminOrderPage({ params }: PageProps<"/admin/orders/[id]">) {
   const [{ id }, me] = await Promise.all([params, getCurrentUser()]);
-  const [order, settings] = await Promise.all([getOrderView(id), getSettings()]);
+  const [order, settings, setup] = await Promise.all([getOrderView(id), getSettings(), getPartnerSetup()]);
   const paymentMethods = listSetting(settings.paymentMethods);
   if (!order) notFound();
 
@@ -35,6 +37,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
     paidPaise: order.money.paid,
     creditLimitPaise: order.customer.creditLimitPaise,
     otherOutstandingPaise: order.termType === "CREDIT" ? await outstandingPaise(order.customerId, order.id) : 0,
+    fssaiHold: lacksFssai(order.customer) && setup.noFssai === "hold",
   };
   const next = MANUAL_NEXT[order.status];
   const pendingCount = order.items.filter((i) => i.artworks[0]?.status === "PENDING").length;

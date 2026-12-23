@@ -7,7 +7,7 @@ import { ReuploadArtwork } from "@/components/orders/reupload-artwork";
 import { StatusPill } from "@/components/orders/status-pill";
 import { Flash } from "@/components/ui/flash";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
-import { getCurrentUser } from "@/lib/auth";
+import { requirePartner } from "@/lib/auth";
 import { formatDay } from "@/lib/dates";
 import { formatCount, formatPaise } from "@/lib/format";
 import { getOrderView } from "@/lib/order-view";
@@ -16,8 +16,8 @@ import { customerCanUpload, isArtworkStage } from "@/lib/workflow";
 export const metadata: Metadata = { title: "Order" };
 
 export default async function PortalOrderPage({ params, searchParams }: PageProps<"/portal/orders/[id]">) {
-  const [{ id }, sp, user] = await Promise.all([params, searchParams, getCurrentUser()]);
-  const order = await getOrderView(id, user!.customer!.id);
+  const [{ id }, sp, user] = await Promise.all([params, searchParams, requirePartner()]);
+  const order = await getOrderView(id, user.customer.id);
   if (!order) notFound();
 
   return (

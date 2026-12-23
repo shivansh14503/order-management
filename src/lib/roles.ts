@@ -13,6 +13,8 @@ export function homeForRole(role: Role): string {
 export function areaForPath(pathname: string): "admin" | "portal" | null {
   if (pathname === "/admin" || pathname.startsWith("/admin/")) return "admin";
   if (pathname === "/portal" || pathname.startsWith("/portal/")) return "portal";
+  // The pages where a new partner sets up their account.
+  if (pathname === "/onboarding" || pathname.startsWith("/onboarding/")) return "portal";
   return null;
 }
 

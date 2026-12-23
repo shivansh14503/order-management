@@ -17,7 +17,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/files/[...key]"
         where: { fileKey: key, orderItem: { order: { customerId: user.customer!.id, isTest: false } } },
         select: { id: true },
       });
-      allowed = art != null;
+      allowed = art != null || (await db.customerDocument.count({ where: { fileKey: key, customerId: user.customer!.id } })) > 0;
     }
   }
   if (!allowed) return new NextResponse("Not found", { status: 404 });

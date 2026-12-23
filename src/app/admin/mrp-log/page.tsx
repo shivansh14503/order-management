@@ -30,7 +30,7 @@ export default async function MrpLogPage({ searchParams }: PageProps<"/admin/mrp
       include: { customer: { select: { companyName: true } }, order: { select: { number: true } } },
     }),
     db.product.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
-    db.customer.findMany({ orderBy: { companyName: "asc" }, select: { id: true, companyName: true } }),
+    db.customer.findMany({ where: { portalOpen: true }, orderBy: { companyName: "asc" }, select: { id: true, companyName: true } }),
   ]);
   const { product, customer, test } = filters;
   const query = new URLSearchParams(Object.entries({ product, customer, test: test ? "1" : "" }).filter(([, v]) => v)).toString();
