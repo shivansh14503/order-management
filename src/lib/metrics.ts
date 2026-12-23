@@ -1,5 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { lacksFssai } from "@/lib/onboarding";
+import { getPartnerSetup } from "@/lib/partner-setup";
 import { advanceDuePaise, productionBlocker, type Status } from "@/lib/workflow";
 
 /** Start of the current month in India time. */
@@ -14,18 +16,40 @@ export function quarterStartIST(now = new Date()) {
   return new Date(`${y}-${qm}-01T00:00:00+05:30`);
 }
 
-export async function dashboardData() {
+export const DASHBOARD_PERIODS = {
+  month: "This month",
+  "30d": "Last 30 days",
+  quarter: "This quarter",
+  fy: "This financial year",
+} as const;
+export type DashboardPeriod = keyof typeof DASHBOARD_PERIODS;
+export const isDashboardPeriod = (v: unknown): v is DashboardPeriod => typeof v === "string" && v in DASHBOARD_PERIODS;
+
+/** Start of a dashboard period in India time. The financial year starts on 1 April. */
+export function periodStartIST(period: DashboardPeriod, now = new Date()) {
+  if (period === "30d") return new Date(now.getTime() - 30 * 864e5);
+  if (period === "quarter") return quarterStartIST(now);
+  if (period === "fy") {
+    const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).format(now).split("-").map(Number);
+    return new Date(`${m >= 4 ? y : y - 1}-04-01T00:00:00+05:30`);
+  }
+  return monthStartIST(now);
+}
+
+export async function dashboardData(period: DashboardPeriod = "month") {
   const now = new Date();
-  const monthStart = monthStartIST(now);
-  const [open, monthCount, shipped, byStatus, recent, failedAlerts, quarter] = await Promise.all([
+  const monthStart = periodStartIST(period, now);
+  const [setup, open, monthCount, shipped, byStatus, recent, failedAlerts, quarter] = await Promise.all([
+    getPartnerSetup(),
     db.order.findMany({
-      where: { status: { notIn: ["DELIVERED", "CANCELLED"] } },
-      include: { customer: { select: { companyName: true, creditLimitPaise: true } }, payments: { select: { amountPaise: true } }, dispatch: true },
+      where: { isTest: false, status: { notIn: ["DELIVERED", "CANCELLED"] } },
+      include: { customer: { select: { companyName: true, creditLimitPaise: true, hasFssai: true, fssaiNumber: true } }, payments: { select: { amountPaise: true } }, dispatch: true },
     }),
-    db.order.count({ where: { placedAt: { gte: monthStart }, status: { not: "CANCELLED" } } }),
-    db.orderItem.aggregate({ where: { order: { dispatch: { dispatchedAt: { gte: monthStart } } } }, _sum: { quantity: true } }),
-    db.order.groupBy({ by: ["status"], _count: true }),
+    db.order.count({ where: { isTest: false, placedAt: { gte: monthStart }, status: { not: "CANCELLED" } } }),
+    db.orderItem.aggregate({ where: { order: { isTest: false, dispatch: { dispatchedAt: { gte: monthStart } } } }, _sum: { quantity: true } }),
+    db.order.groupBy({ by: ["status"], where: { isTest: false }, _count: true }),
     db.order.findMany({
+      where: { isTest: false },
       orderBy: { placedAt: "desc" },
       take: 6,
       include: { customer: { select: { companyName: true } }, items: { select: { productName: true, pouchCode: true, quantity: true, unit: true } } },
@@ -33,7 +57,7 @@ export async function dashboardData() {
     db.notificationLog.count({ where: { status: "FAILED", createdAt: { gte: new Date(now.getTime() - 7 * 864e5) } } }),
     db.order.groupBy({
       by: ["customerId"],
-      where: { placedAt: { gte: quarterStartIST(now) }, status: { not: "CANCELLED" } },
+      where: { isTest: false, placedAt: { gte: monthStart }, status: { not: "CANCELLED" } },
       _sum: { totalPaise: true },
       orderBy: { _sum: { totalPaise: "desc" } },
       take: 5,
@@ -67,6 +91,7 @@ export async function dashboardData() {
         totalPaise: o.totalPaise,
         paidPaise: paid,
         creditLimitPaise: o.customer.creditLimitPaise,
+        fssaiHold: lacksFssai(o.customer) && setup.noFssai === "hold",
       });
       actions.push({ ...base, kind: block ? "payment" : "start", text: block ?? "Ready for production" });
     }
@@ -90,4 +115,9 @@ export async function dashboardData() {
       totalPaise: q._sum.totalPaise ?? 0,
     })),
   };
+}
+
+/** Alerts that failed to send in the last 7 days (for the sidebar badge). */
+export function failedAlertsThisWeek() {
+  return db.notificationLog.count({ where: { status: "FAILED", createdAt: { gte: new Date(Date.now() - 7 * 864e5) } } });
 }

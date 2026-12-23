@@ -75,10 +75,50 @@ export function rupeesToPaise(input: string): number | null {
   return Number(whole) * 100 + Number(frac.padEnd(2, "0"));
 }
 
+/** The largest MRP accepted, to catch a slipped digit: Rs. 1,00,000. */
+export const MAX_MRP_PAISE = 10_000_000;
+
+/** Returns an error message, or null if this can be printed as an MRP. */
+export function checkMrp(paise: number | null): string | null {
+  if (paise == null || !Number.isInteger(paise) || paise <= 0) return "Enter the MRP in rupees, like 99 or 99.50";
+  if (paise > MAX_MRP_PAISE) return "That MRP is too high. Enter the price of one pouch.";
+  return null;
+}
+
 /** Bulk lines are whole kilograms at the bulk rate per kg. */
 export function checkBulkKg(kg: number, rule: { minKg: number; stepKg: number }): string | null {
   if (!Number.isInteger(kg) || kg <= 0) return "Enter whole kilograms";
   if (kg < rule.minKg) return `Minimum ${rule.minKg} kg`;
   if (rule.stepKg > 1 && kg % rule.stepKg !== 0) return `Order in multiples of ${rule.stepKg} kg`;
+  return null;
+}
+
+export type FillRule =
+  | { mode: "FIXED"; fillGrams: number }
+  | { mode: "ADJUSTABLE"; minGrams: number; maxGrams: number; stepGrams: number };
+
+/** Returns an error message, or null if this fill weight is allowed for the pouch. */
+export function checkFillGrams(grams: number, rule: FillRule): string | null {
+  if (!Number.isInteger(grams) || grams <= 0) return "Choose a weight in whole grams";
+  if (rule.mode === "FIXED") return grams === rule.fillGrams ? null : `This pouch is filled with ${rule.fillGrams} g`;
+  if (grams < rule.minGrams || grams > rule.maxGrams) return `Choose between ${rule.minGrams} g and ${rule.maxGrams} g`;
+  if (rule.stepGrams > 1 && (grams - rule.minGrams) % rule.stepGrams !== 0) return `Choose in steps of ${rule.stepGrams} g from ${rule.minGrams} g`;
+  return null;
+}
+
+/** The nearest allowed weight to `grams` (used as the slider's starting point). */
+export function snapFillGrams(grams: number, rule: FillRule): number {
+  if (rule.mode === "FIXED") return rule.fillGrams;
+  const step = Math.max(1, rule.stepGrams);
+  const clamped = Math.min(rule.maxGrams, Math.max(rule.minGrams, grams));
+  const snapped = rule.minGrams + Math.round((clamped - rule.minGrams) / step) * step;
+  return snapped > rule.maxGrams ? snapped - step : snapped;
+}
+
+/** Checks an admin's adjustable-fill settings. Returns an error message or null. */
+export function checkFillRange(minGrams: number, maxGrams: number, stepGrams: number): string | null {
+  if (![minGrams, maxGrams, stepGrams].every((n) => Number.isInteger(n) && n > 0)) return "Weights and step must be whole grams above 0";
+  if (minGrams >= maxGrams) return "The maximum weight must be more than the minimum";
+  if ((maxGrams - minGrams) % stepGrams !== 0) return "The range from minimum to maximum must divide evenly by the step";
   return null;
 }

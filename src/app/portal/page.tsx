@@ -1,18 +1,23 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { Info } from "lucide-react";
 import { Snowflake } from "@/components/brand/snowflake";
+import { ProductCardBody, productCardClass } from "@/components/orders/product-photo";
 import { StatusPill } from "@/components/orders/status-pill";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LeafCard } from "@/components/ui/leaf-card";
 import { Table, Td, Th } from "@/components/ui/table";
-import { getCurrentUser } from "@/lib/auth";
+import { requirePartner } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { formatDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatPaise } from "@/lib/format";
+import { lacksFssai } from "@/lib/onboarding";
 import { itemsSummary } from "@/lib/order-view";
+import { getPartnerSetup } from "@/lib/partner-setup";
+import { productImageSrc } from "@/lib/product-image";
 import { advanceDuePaise, isArtworkStage, type Status } from "@/lib/workflow";
 
 export const metadata: Metadata = { title: "My Orders" };
@@ -26,16 +31,26 @@ const FILTERS: { key: string; label: string; statuses?: Status[] }[] = [
 ];
 
 export default async function PortalHome({ searchParams }: PageProps<"/portal">) {
-  const [user, sp] = await Promise.all([getCurrentUser(), searchParams]);
-  const customerId = user!.customer!.id;
-  const company = user!.customer!.companyName;
+  const [user, sp] = await Promise.all([requirePartner(), searchParams]);
+  const customerId = user.customer.id;
+  const company = user.customer.companyName;
   // Bulk customers never upload artwork, so drop the artwork filter and tile for them.
-  const bulk = user!.customer!.type === "BULK";
+  const bulk = user.customer.type === "BULK";
   const filters = bulk ? FILTERS.filter((f) => f.key !== "artwork") : FILTERS;
   const filter = filters.find((f) => f.key === sp.f) ?? filters[0];
 
+  const [fssai, setup] = await Promise.all([
+    db.customer.findUniqueOrThrow({ where: { id: customerId }, select: { hasFssai: true, fssaiNumber: true } }),
+    getPartnerSetup(),
+  ]);
+  const needsFssai = lacksFssai(fssai);
+  const fruits = await db.product.findMany({
+    where: { active: true, fills: { some: {} }, rates: { some: {} } },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, imageUpdatedAt: true },
+  });
   const orders = await db.order.findMany({
-    where: { customerId },
+    where: { customerId, isTest: false },
     orderBy: { placedAt: "desc" },
     include: {
       items: { include: { artworks: { orderBy: { version: "desc" }, take: 1, include: { reviews: { orderBy: { createdAt: "desc" }, take: 1 } } } } },
@@ -71,16 +86,26 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
   return (
     <>
       <section className="bg-leaf text-white">
-        <div className="mx-auto flex max-w-[1200px] flex-col gap-5 px-6 pb-28 pt-14 lg:px-10">
-          <h1 className="text-[40px] text-white">Hello, {company}…</h1>
-          <p className="text-[17.5px]">Your crunchy creations, all in one place.</p>
-          <ButtonLink href="/portal/orders/new" variant="on-color" className="w-fit">
-            Start a new order
-          </ButtonLink>
+        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-8 px-[15px] pb-28 pt-14 md:px-[50px]">
+          <div className="flex flex-col gap-5">
+            <h1 className="text-[27px] text-white">Hello, {company}…</h1>
+            <p className="text-[17.5px]">Your crunchy creations, all in one place.</p>
+            <ButtonLink href="/portal/orders/new" variant="on-color" className="w-fit">
+              Start a new order
+            </ButtonLink>
+          </div>
+          <Image
+            src="/photos/freeze-dried-mix.jpg"
+            alt="Freeze-dried fruit slices"
+            width={260}
+            height={260}
+            priority
+            className="leaf hidden size-[220px] object-cover md:block"
+          />
         </div>
       </section>
 
-      <div className="mx-auto -mt-16 flex max-w-[1200px] flex-col gap-10 px-6 pb-16 lg:px-10">
+      <div className="mx-auto -mt-16 flex max-w-[1200px] flex-col gap-10 px-[15px] pb-16 md:px-[50px]">
         <section aria-label="Your numbers" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {tiles.map((t) => (
             <LeafCard key={t.label} tone="mint" className="flex flex-col gap-3 shadow-sm">
@@ -94,16 +119,52 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
           ))}
         </section>
 
+        {fruits.length ? (
+          <section aria-labelledby="fruits-heading" className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <h2 id="fruits-heading" className="text-[27px] text-leaf">
+                Our Fruits
+              </h2>
+              <Link href="/portal/orders/new" className="text-sm text-ocean">
+                Order now
+              </Link>
+            </div>
+            <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              {fruits.map((f) => (
+                <li key={f.id}>
+                  <Link href="/portal/orders/new" className={productCardClass}>
+                    <ProductCardBody src={productImageSrc(f)} name={f.name} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {user.customer.onboarding === "FIX_ASKED" ? (
+          <Notice text="Something in your company details needs a fix." href="/onboarding/status" action="See what to fix" />
+        ) : null}
+        {needsFssai ? (
+          <Notice
+            text={
+              setup.noFssai === "block"
+                ? "Add your FSSAI number to start ordering. It has to be printed on every pouch."
+                : setup.noFssai === "hold"
+                  ? "Add your FSSAI number so we can start packing. It has to be printed on every pouch."
+                  : "Add your FSSAI number when you have it. It has to be printed on every pouch."
+            }
+            href="/portal/profile#fssai"
+            action="Add the number"
+          />
+        ) : null}
+
         {changes.map((c) => (
-          <div key={c.item.id} className="flex flex-wrap items-center justify-between gap-4 rounded-[24px] border border-sun bg-pineapple/70 px-6 py-4">
-            <p className="flex items-center gap-3 text-[15px]">
-              <Info className="size-5 shrink-0 text-ocean" aria-hidden />
-              Changes requested on {c.order.number} ({c.item.productName} {c.item.pouchCode}){c.comment ? `: ${c.comment}` : ""}
-            </p>
-            <ButtonLink href={`/portal/orders/${c.order.id}`} size="sm">
-              Upload new version
-            </ButtonLink>
-          </div>
+          <Notice
+            key={c.item.id}
+            text={`Changes requested on ${c.order.number} (${c.item.productName} ${c.item.pouchCode})${c.comment ? `: ${c.comment}` : ""}`}
+            href={`/portal/orders/${c.order.id}`}
+            action="Upload new version"
+          />
         ))}
 
         <section className="flex flex-col gap-4">
@@ -168,5 +229,20 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
         </section>
       </div>
     </>
+  );
+}
+
+/** Something the partner has to do, with the button that does it. */
+function Notice({ text, href, action }: { text: string; href: string; action: string }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-field border border-sun bg-pineapple/70 px-6 py-4">
+      <p className="flex items-center gap-3 text-[15px]">
+        <Info className="size-5 shrink-0 text-ocean" aria-hidden />
+        {text}
+      </p>
+      <ButtonLink href={href} size="sm">
+        {action}
+      </ButtonLink>
+    </div>
   );
 }

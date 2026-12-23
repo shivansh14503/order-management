@@ -29,7 +29,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ direct: true, ...(await startDirectUpload(`tmp/${user.id}`, kind)) });
   }
 
-  if (!body.key.startsWith(`tmp/${user.id}/`)) return NextResponse.json({ error: "Please upload the label again" }, { status: 403 });
+  if (!body.key.startsWith(`tmp/${user.id}/`)) return NextResponse.json({ error: "Please upload the file again" }, { status: 403 });
   const res = await confirmDirectUpload(body.key);
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: 415 });
   return NextResponse.json({ key: body.key, name: body.name.slice(0, 200), mime: res.mime, size: res.size });

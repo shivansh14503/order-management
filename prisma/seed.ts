@@ -11,10 +11,15 @@
  * only when SEED_PLACEHOLDER_PRODUCTS=true, with made-up rates for testing.
  */
 import "dotenv/config";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { DEFAULT_TEMPLATES } from "../src/lib/notify-events";
+import { defaultZone } from "../src/lib/sizes";
+
+const zoneColumns = (z: { x: number; y: number; w: number; h: number }) => ({ zoneX: z.x, zoneY: z.y, zoneW: z.w, zoneH: z.h });
 
 const db = new PrismaClient({
   adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
@@ -29,16 +34,27 @@ const PACKS = [
   { code: "12x18", w: 12, h: 18, label: { code: "8x12", w: 8, h: 12, rate: 850 }, pouch: 900, ship: 350, fill: 50, sort: 3 },
 ];
 
-const REAL_PRODUCTS = [{ name: "Banana", pastel: "banana", ratePerKg: 1200, sort: 7 }];
-const PLACEHOLDER_PRODUCTS = [
-  { name: "Pineapple", pastel: "pineapple", ratePerKg: 1300, sort: 1 },
-  { name: "Mango", pastel: "mango", ratePerKg: 1400, sort: 2 },
-  { name: "Orange", pastel: "orange", ratePerKg: 1500, sort: 3 },
-  { name: "Strawberry", pastel: "strawberry", ratePerKg: 1800, sort: 4 },
-  { name: "Kiwi", pastel: "kiwi", ratePerKg: 1600, sort: 5 },
-  { name: "Jackfruit", pastel: "kiwi", ratePerKg: 1300, sort: 6 },
-  { name: "Apple", pastel: "apple", ratePerKg: 1500, sort: 8 },
+// The fruits on snobite.in (scraped 2026-12), with the shop's own descriptions and
+// pack shots (prisma/seed-images). Only Banana's rate is real. The others are
+// added without a rate and hidden from partners until the admin sets one,
+// unless SEED_PLACEHOLDER_PRODUCTS=true (test data) gives them made-up rates.
+const FRUITS = [
+  { name: "Pineapple", image: "pineapple", sort: 1, placeholderRate: 1300, description: "Pineapples make for a deliciously sweet, healthy and convenient, anytime-snack!" },
+  { name: "Mango", image: "mango", sort: 2, placeholderRate: 1400, description: "King of all Indian Fruits - MANGO! Get delicious tasting Mangoes all year round." },
+  { name: "Orange", image: "orange", sort: 3, placeholderRate: 1500, description: "Oranges make for a juicy and healthy daily fix!" },
+  { name: "Strawberry", image: "strawberry", sort: 4, placeholderRate: 1800, description: "A quick, healthy and tasty snack with the crunch of fresh berry seeds." },
+  { name: "Kiwi", image: "kiwi", sort: 5, placeholderRate: 1600, description: "Kiwis make for a delicious, sweet, tangy, healthy, and convenient snack!" },
+  { name: "Jackfruit", image: "jackfruit", sort: 6, placeholderRate: 1300, description: "Jackfruits make for a healthy and convenient, anytime-snack! No Mess, No Muss!" },
+  { name: "Banana", image: "banana", sort: 7, realRate: 1200, description: "Bananas made even more convenient, crispy, and delicious!" },
+  { name: "Apple", image: "apple", sort: 8, placeholderRate: 1500, description: "Apples make for a delicious, healthy and convenient, anytime-snack!" },
+  { name: "Chatpata Candy", image: "chatpata", sort: 9, placeholderRate: 1500, description: "Assorted fruity flavours: tangy and sweet fruit-based candy." },
 ];
+
+async function seedProductImage(productId: string, image: string) {
+  const data = new Uint8Array(await readFile(path.join(process.cwd(), "prisma", "seed-images", `${image}.jpg`)));
+  await db.productImage.upsert({ where: { productId }, update: { data, mime: "image/jpeg" }, create: { productId, data, mime: "image/jpeg" } });
+  await db.product.update({ where: { id: productId }, data: { imageUpdatedAt: new Date() } });
+}
 
 async function seedMasters() {
   console.log("Seeding masters…");
@@ -57,12 +73,8 @@ async function seedMasters() {
         widthIn: p.w,
         heightIn: p.h,
         labelSpecId: label.id,
-        // Label zone as a share of the pouch face, from the label/pouch sizes.
-        zoneW: p.label.w / p.w,
-        zoneH: p.label.h / p.h,
-        zoneX: (1 - p.label.w / p.w) / 2,
-        // Centre the label below the zip, keeping it on the pouch face.
-        zoneY: Math.min(1 - p.label.h / p.h - 0.04, Math.max(0.15, (1 - p.label.h / p.h) / 2 + 0.05)),
+        // Label area on the pouch face, from the label and pouch sizes.
+        ...zoneColumns(defaultZone({ widthIn: p.w, heightIn: p.h }, { widthIn: p.label.w, heightIn: p.label.h })),
         sortOrder: p.sort,
         rates: { create: { ratePaise: p.pouch, effectiveFrom: FROM } },
         shippingRates: { create: { ratePaise: p.ship, effectiveFrom: FROM } },
@@ -71,26 +83,36 @@ async function seedMasters() {
     pouchIds[p.code] = pouch.id;
   }
 
-  const products = [
-    ...REAL_PRODUCTS,
-    ...(process.env.SEED_PLACEHOLDER_PRODUCTS === "true" ? PLACEHOLDER_PRODUCTS : []),
-  ];
-  for (const prod of products) {
-    const exists = await db.product.findUnique({ where: { name: prod.name } });
-    if (exists) continue;
+  const placeholders = process.env.SEED_PLACEHOLDER_PRODUCTS === "true";
+  for (const fruit of FRUITS) {
+    const existing = await db.product.findUnique({ where: { name: fruit.name } });
+    if (existing) {
+      // Fill in what an earlier install lacks; never overwrite the admin's edits.
+      if (!existing.description) await db.product.update({ where: { id: existing.id }, data: { description: fruit.description } });
+      if (!existing.imageUpdatedAt) await seedProductImage(existing.id, fruit.image);
+      continue;
+    }
+    const ratePerKg = fruit.realRate ?? (placeholders ? fruit.placeholderRate : undefined);
     // Bulk rates are unknown, so they're only seeded with the test placeholders.
-    const bulk = process.env.SEED_PLACEHOLDER_PRODUCTS === "true" ? { bulkRates: { create: { ratePerKgPaise: prod.ratePerKg * 90, effectiveFrom: FROM } } } : {};
-    await db.product.create({
+    const bulk = placeholders && ratePerKg ? { bulkRates: { create: { ratePerKgPaise: ratePerKg * 90, effectiveFrom: FROM } } } : {};
+    const created = await db.product.create({
       data: {
-        name: prod.name,
-        pastel: prod.pastel,
-        sortOrder: prod.sort,
-        rates: { create: { ratePerKgPaise: prod.ratePerKg * 100, effectiveFrom: FROM } },
+        name: fruit.name,
+        description: fruit.description,
+        sortOrder: fruit.sort,
+        // No rate yet: added for the admin to complete, hidden from partners.
+        active: ratePerKg != null,
+        ...(ratePerKg != null
+          ? {
+              rates: { create: { ratePerKgPaise: ratePerKg * 100, effectiveFrom: FROM } },
+              fills: { create: PACKS.map((p) => ({ pouchId: pouchIds[p.code], fillGrams: p.fill })) },
+            }
+          : {}),
         ...bulk,
-        fills: { create: PACKS.map((p) => ({ pouchId: pouchIds[p.code], fillGrams: p.fill })) },
       },
     });
-    console.log(`  + product ${prod.name}`);
+    await seedProductImage(created.id, fruit.image);
+    console.log(`  + product ${fruit.name}${ratePerKg != null ? "" : " (no rate yet, hidden)"}`);
   }
 
   const terms = [
@@ -169,9 +191,8 @@ async function seedUsers() {
           contactName: "Demo Partner",
           email: partnerEmail,
           paymentTermId: term?.id,
-          brands: { create: [{ name: "Demo Crunch" }] },
           addresses: {
-            create: [{ label: "Warehouse", line1: "Plot 12, Sector 18", city: "Gurugram", state: "Haryana", pincode: "122015", isDefault: true }],
+            create: [{ label: "Warehouse", line1: "Plot 12, Sector 18", city: "Gurugram", state: "Haryana", pincode: "122015", isDefault: true, isBilling: true }],
           },
         },
       }));

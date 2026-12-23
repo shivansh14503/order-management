@@ -4,13 +4,12 @@ import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { placeBulkOrder } from "@/app/portal/orders/actions";
-import { Snowflake } from "@/components/brand/snowflake";
 import { cn } from "@/lib/cn";
 import { formatCount, formatPaise } from "@/lib/format";
-import { pastelBg } from "@/lib/pastel";
+import { ProductCardBody, productCardClass } from "@/components/orders/product-photo";
 import { checkBulkKg, gstEstimate, lineTotal, orderTotals } from "@/lib/pricing";
 
-type Product = { id: string; name: string; pastel: string; gstBps: number; bulkRatePerKgPaise: number };
+type Product = { id: string; name: string; imageUrl: string | null; gstBps: number; bulkRatePerKgPaise: number };
 type Address = { id: string; label: string; line1: string; city: string; state: string; pincode: string; isDefault: boolean };
 
 /** Per-kg ordering for bulk customers: no pouch, no label, no artwork step. */
@@ -20,12 +19,15 @@ export function BulkOrderForm({
   rule,
   termName,
   orderTerms,
+  testCustomerId = null,
 }: {
   products: Product[];
   addresses: Address[];
   rule: { minKg: number; stepKg: number };
   termName: string;
   orderTerms: string;
+  /** Set when the team is placing a test order as this partner. */
+  testCustomerId?: string | null;
 }) {
   const [lines, setLines] = useState<{ productId: string; kg: number }[]>([]);
   const [addressId, setAddressId] = useState(addresses.find((a) => a.isDefault)?.id ?? addresses[0]?.id ?? "");
@@ -48,7 +50,7 @@ export function BulkOrderForm({
   }
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="flex flex-col gap-6">
         <section className="leaf bg-mint-soft p-6">
           <h2 className="text-[27px] text-leaf">1. Pick your fruits</h2>
@@ -67,11 +69,10 @@ export function BulkOrderForm({
                       type="button"
                       onClick={() => add(p.id)}
                       aria-pressed={added}
-                      className={cn("leaf flex w-full flex-col items-center gap-2 p-5", pastelBg(p.pastel), added && "ring-2 ring-leaf")}
+                      className={cn(productCardClass, added && "ring-2 ring-leaf")}
                     >
-                      <Snowflake className="size-10 text-leaf-deep/70" />
-                      <span className="font-display text-xl text-ocean">{p.name}</span>
-                      <span className="text-sm">{formatPaise(p.bulkRatePerKgPaise)} / kg</span>
+                      <ProductCardBody src={p.imageUrl} name={p.name} />
+                      <span className="text-xs font-bold">{formatPaise(p.bulkRatePerKgPaise)} / kg</span>
                       <span className="flex items-center gap-1 text-xs text-ocean">
                         {added ? "Added" : (
                           <>
@@ -100,7 +101,7 @@ export function BulkOrderForm({
                       inputMode="numeric"
                       value={l.kg ? String(l.kg) : ""}
                       onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, kg: Number(e.target.value.replace(/\D/g, "")) || 0 } : x)))}
-                      className="min-h-[42px] w-28 rounded-pill border-2 border-ink px-4 text-center text-lg outline-none focus:shadow-focus"
+                      className="min-h-[45px] w-28 rounded-field border border-ink px-4 text-center text-lg outline-none focus:shadow-focus"
                     />
                     kg
                   </label>
@@ -118,15 +119,15 @@ export function BulkOrderForm({
           <h2 className="text-[27px] text-leaf">3. Delivery and confirm</h2>
           {addresses.length === 0 ? (
             <p className="text-sm">
-              You have no saved address.{" "}
-              <Link href="/portal/profile" className="text-ocean underline">
-                Add one in your profile
+              {testCustomerId ? "This partner has no saved address." : "You have no saved address."}{" "}
+              <Link href={testCustomerId ? `/admin/customers/${testCustomerId}?tab=addresses` : "/portal/profile"} className="text-ocean underline">
+                {testCustomerId ? "Add one on their page" : "Add one in your profile"}
               </Link>
               .
             </p>
           ) : (
             addresses.map((a) => (
-              <label key={a.id} className={cn("flex cursor-pointer items-start gap-3 rounded-[18px] border bg-white p-4", addressId === a.id ? "border-leaf ring-1 ring-leaf" : "border-ink/10")}>
+              <label key={a.id} className={cn("flex cursor-pointer items-start gap-3 rounded-field border bg-white p-4", addressId === a.id ? "border-leaf ring-1 ring-leaf" : "border-ink/10")}>
                 <input type="radio" name="address" checked={addressId === a.id} onChange={() => setAddressId(a.id)} className="mt-1 accent-leaf" />
                 <span className="text-sm">
                   <b>{a.label}</b>
@@ -139,7 +140,7 @@ export function BulkOrderForm({
           )}
           <label className="flex flex-col gap-1">
             <span className="text-xs uppercase tracking-[1px] text-ink/70">Notes for the team (optional)</span>
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="rounded-[20px] border-[1.5px] border-ink bg-white px-5 py-3 outline-none focus:shadow-focus" />
+            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="rounded-field border border-ink bg-white px-5 py-3 outline-none focus:shadow-focus" />
           </label>
           <label className="flex items-start gap-3 text-sm">
             <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} className="mt-1 size-4 accent-leaf" />
@@ -156,11 +157,11 @@ export function BulkOrderForm({
             onClick={() =>
               start(async () => {
                 setError(null);
-                const res = await placeBulkOrder({ lines: lines.map(({ productId, kg }) => ({ productId, kg })), addressId, notes, acceptTerms: accept });
+                const res = await placeBulkOrder({ lines: lines.map(({ productId, kg }) => ({ productId, kg })), addressId, notes, acceptTerms: accept }, testCustomerId);
                 if (res?.error) setError(res.error);
               })
             }
-            className="w-fit rounded-pill border-2 border-leaf bg-leaf px-8 py-3 text-white hover:border-ocean hover:bg-ocean disabled:opacity-50"
+            className="w-fit rounded-pill border-2 border-leaf bg-leaf px-8 py-3 text-white transition-shadow duration-100 hover:shadow-[0_0_0_1px_var(--color-leaf)] disabled:opacity-50"
           >
             {pending ? "Placing order…" : `Confirm bulk order · ${formatPaise(totals.totalPaise)}`}
           </button>
@@ -168,7 +169,7 @@ export function BulkOrderForm({
       </div>
 
       <aside className="h-fit rounded-[30px] border border-ink/10 bg-white p-6 shadow-[0_10px_40px_rgb(0_0_0/0.05)] lg:sticky lg:top-6">
-        <h2 className="text-[24px] text-leaf">Your bulk order</h2>
+        <h2 className="text-[24px] text-leaf md:text-[27px]">Your bulk order</h2>
         {priced.length ? (
           <>
             <ul className="mt-3 flex flex-col gap-2 text-sm">

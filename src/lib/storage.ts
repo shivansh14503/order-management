@@ -13,7 +13,7 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 /**
- * File storage for artwork, with two drivers picked by STORAGE_DRIVER:
+ * File storage for artwork and partner documents, with two drivers picked by STORAGE_DRIVER:
  *
  * - "local" (default): files on disk under UPLOAD_DIR. Fine for a dev machine
  *   or a single server, but Vercel's disk doesn't persist.
@@ -23,7 +23,8 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
  *   redirect to a short-lived signed URL after the permission check.
  *
  * Keys look like "tmp/<userId>/<uuid>.png" (uploaded during the order wizard,
- * not yet attached) or "artwork/<orderId>/<uuid>.png". The bucket stays private.
+ * not yet attached), "artwork/<orderId>/<uuid>.png" or
+ * "partner/<customerId>/<uuid>.pdf". The bucket stays private.
  */
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -220,6 +221,11 @@ export async function confirmDirectUpload(key: string): Promise<{ ok: true; size
     return { ok: false, error: "Files can be up to 20 MB" };
   }
   return { ok: true, size: found.size, mime: kind.mime };
+}
+
+/** Delete a stored file. A file that is already gone is fine. */
+export function removeFile(key: string) {
+  return driver().remove(key);
 }
 
 /** Move a file to a new prefix, keeping its name. Returns the new key. */

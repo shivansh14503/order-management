@@ -7,6 +7,8 @@
 @theme {
   --font-display: var(--font-alkatra), "Alkatra", system-ui, sans-serif;
   --font-sans: var(--font-lato), "Lato", system-ui, sans-serif;
+  /* Banner lettering on snobite.in (baked into its hero images). */
+  --font-banner: var(--font-rammetto), "Rammetto One", var(--font-alkatra), system-ui, sans-serif;
 
   --color-leaf: #39b54a;
   --color-leaf-dark: #37a74a;
@@ -15,7 +17,8 @@
   --color-ocean-logo: #0f75bc;
   --color-ocean-deep: #0a2b41;
   --color-mint: #d1e7c4;
-  --color-mint-soft: #eef7e6;
+  /* Not a store colour: mint at 38% on white, for page backgrounds and nested panels. */
+  --color-mint-soft: color-mix(in srgb, #d1e7c4 38%, #ffffff);
   --color-mint-strong: #8ac269;
   --color-sun: #efd658;
   --color-ink: #000000;
@@ -28,16 +31,22 @@
   --color-mango: #f2e18f;
   --color-orange: #fed8a9;
   --color-strawberry: #f9c6cf;
-  --color-kiwi: #ccdb9a;
-  --color-apple: #e8b4a6;
-  --color-banana: #e5ddb0;
+  --color-kiwi: #cbdb9a;
+  --color-jackfruit: #cbdb9a;
+  --color-chatpata: #d2eb8d;
+  /* Apple and banana are read from JPEG photos, so they are close, not exact. */
+  --color-apple: #efb5a1;
+  --color-banana: #e8dcac;
 
   --radius-pill: 40px;
+  --radius-button: 42px;
+  --radius-stepper: 26px;
   --radius-field: 25px;
 
   --tracking-display: 0.72px;
   --tracking-body: 0.6px;
   --tracking-button: 1px;
+  --tracking-input: 0.4px;
   --tracking-eyebrow: 1.3px;
 
   --shadow-focus: 0 0 0 3px rgb(57 181 74 / 0.3);
@@ -49,10 +58,19 @@
     background: var(--color-paper);
   }
 
+  /* Body copy as measured on snobite.in: 15px/27px on phones, 17.5px/24.5px from 750px. */
   body {
     font-family: var(--font-sans);
+    font-size: 15px;
     letter-spacing: var(--tracking-body);
-    line-height: 1.4;
+    line-height: 1.8;
+  }
+
+  @media (min-width: 750px) {
+    body {
+      font-size: 17.5px;
+      line-height: 1.4;
+    }
   }
 
   h1,
@@ -63,6 +81,32 @@
     font-weight: 400;
     letter-spacing: var(--tracking-display);
     line-height: 1.25;
+  }
+
+  /* Store heading scale: h1 and h2 green at 27px (h2 is 24px on phones), h3 blue at 21px. */
+  h1,
+  h2 {
+    font-size: 27px;
+    color: var(--color-leaf);
+  }
+
+  h3 {
+    font-size: 21px;
+    color: var(--color-ocean);
+  }
+
+  h4 {
+    font-size: 18px;
+  }
+
+  @media (max-width: 749px) {
+    h2 {
+      font-size: 24px;
+    }
+
+    h3 {
+      font-size: 20.4px;
+    }
   }
 
   a {
@@ -78,6 +122,17 @@
 @layer components {
   /* Signature leaf shape: two big rounded corners on one diagonal. */
   .leaf {
-    border-radius: 30px 10px 30px;
+    border-radius: 30px 10px 30px 10px;
+  }
+}
+
+/* Dropdowns: our own chevron, inset from the rounded edge (the browser's sits on the border). */
+@layer components {
+  .select-chevron {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none'%3E%3Cpath d='M1 1.5l5 5 5-5' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 18px center;
+    background-size: 12px 8px;
   }
 }

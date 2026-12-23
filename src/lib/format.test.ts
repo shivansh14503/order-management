@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCount, formatPaise } from "./format";
+import { formatCount, formatPaise, formatRupees } from "./format";
 
 describe("formatPaise", () => {
   it("uses Indian digit grouping", () => {
@@ -21,5 +21,13 @@ describe("formatPaise", () => {
 describe("formatCount", () => {
   it("groups the Indian way", () => {
     expect(formatCount(1_234_567)).toBe("12,34,567");
+  });
+});
+
+describe("formatRupees", () => {
+  it("rounds to whole rupees with Indian grouping", () => {
+    expect(formatRupees(74641875)).toBe("₹7,46,419");
+    expect(formatRupees(0)).toBe("₹0");
+    expect(formatRupees(-15050)).toBe("-₹151");
   });
 });

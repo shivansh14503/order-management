@@ -1,35 +1,36 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArtworkBadge, ArtworkHistory, ItemsTable, LatestArtwork, ShipTo, StageTracker, Timeline } from "@/components/orders/order-parts";
+import { ArtworkBadge, ArtworkHistory, BillTo, ItemsTable, LatestArtwork, ShipTo, StageTracker, Timeline } from "@/components/orders/order-parts";
+import { MrpEditor } from "@/components/orders/mrp-editor";
 import { ReuploadArtwork } from "@/components/orders/reupload-artwork";
 import { StatusPill } from "@/components/orders/status-pill";
 import { Flash } from "@/components/ui/flash";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
-import { getCurrentUser } from "@/lib/auth";
+import { requirePartner } from "@/lib/auth";
 import { formatDay } from "@/lib/dates";
 import { formatCount, formatPaise } from "@/lib/format";
 import { getOrderView } from "@/lib/order-view";
-import { customerCanUpload } from "@/lib/workflow";
+import { customerCanUpload, isArtworkStage } from "@/lib/workflow";
 
 export const metadata: Metadata = { title: "Order" };
 
 export default async function PortalOrderPage({ params, searchParams }: PageProps<"/portal/orders/[id]">) {
-  const [{ id }, sp, user] = await Promise.all([params, searchParams, getCurrentUser()]);
-  const order = await getOrderView(id, user!.customer!.id);
+  const [{ id }, sp, user] = await Promise.all([params, searchParams, requirePartner()]);
+  const order = await getOrderView(id, user.customer.id);
   if (!order) notFound();
 
   return (
-    <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-10 lg:px-10">
+    <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-[15px] py-10 md:px-[50px]">
       <Link href="/portal" className="text-sm text-ocean no-underline hover:underline">
         ← My orders
       </Link>
       <div className="flex flex-wrap items-center gap-4">
-        <h1 className="text-[36px] text-leaf">{order.number}</h1>
+        <h1 className="text-[27px] text-leaf">{order.number}</h1>
         <StatusPill status={order.status} className="text-sm" />
       </div>
       <p className="-mt-4 text-sm text-ink/70">
-        {order.brandName} · placed {formatDay(order.placedAt)}
+        Placed {formatDay(order.placedAt)}
       </p>
       <Flash ok={sp.ok} error={sp.error} />
       <StageTracker status={order.status} bulk={order.type === "BULK"} />
@@ -37,6 +38,7 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
       {order.items.filter((item) => item.unit === "pcs").map((item) => {
         const latest = item.artworks[0];
         const canUpload = customerCanUpload(order.status, latest?.status ?? null);
+        const back = { productName: item.productName, fillGrams: item.fillGrams, mrpPaise: item.mrpPaise };
         const lastComment = latest?.reviews.at(-1)?.comment;
         const caption = `${item.productName} ${item.pouchCode} · ${item.fillGrams} g · ${formatCount(item.quantity)} pcs`;
         return (
@@ -46,15 +48,16 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
               {latest ? <ArtworkBadge status={latest.status} /> : <span className="rounded-pill bg-pineapple px-3 py-0.5 text-xs">Label needed</span>}
             </div>
             {latest?.status === "CHANGES_REQUESTED" && lastComment ? (
-              <p className="rounded-[18px] bg-pineapple px-5 py-3 text-[15px]">
+              <p className="rounded-field bg-pineapple px-5 py-3 text-[15px]">
                 <b>Changes requested:</b> {lastComment}
               </p>
             ) : null}
+            <MrpEditor orderItemId={item.id} mrpPaise={item.mrpPaise} canEdit={isArtworkStage(order.status)} />
             {canUpload ? (
-              <ReuploadArtwork orderItemId={item.id} pouch={item.pouch} pastel={item.pastel} caption={caption} />
+              <ReuploadArtwork orderItemId={item.id} pouch={item.pouch} back={back} />
             ) : (
-              <div className="grid gap-5 md:grid-cols-2">
-                <LatestArtwork art={latest} pouch={item.pouch} pastel={item.pastel} caption={latest ? `Version ${latest.version}` : caption} />
+              <div className="flex flex-col gap-5">
+                <LatestArtwork art={latest} pouch={item.pouch} back={back} caption={latest ? `Version ${latest.version}` : "no label yet"} />
                 <div>
                   <h3 className="mb-2 text-xs uppercase tracking-[1px] text-ink/70">Artwork versions</h3>
                   <ArtworkHistory artworks={item.artworks} />
@@ -110,8 +113,14 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
             <div className="mt-2 text-sm">
               <ShipTo value={order.shipTo} />
             </div>
+            {order.billTo ? (
+              <div className="mt-3 border-t border-ink/10 pt-3 text-sm">
+                <p className="mb-1 text-xs uppercase tracking-[1px] text-ink/60">Bill to</p>
+                <BillTo value={order.billTo} />
+              </div>
+            ) : null}
             {order.dispatch ? (
-              <p className="mt-3 rounded-[18px] bg-mint-soft p-3 text-sm">
+              <p className="mt-3 rounded-field bg-mint-soft p-3 text-sm">
                 Dispatched {formatDay(order.dispatch.dispatchedAt)} with {order.dispatch.courier}
                 {order.dispatch.awb ? `, AWB ${order.dispatch.awb}` : ""}.
                 {order.dispatch.trackingUrl ? (

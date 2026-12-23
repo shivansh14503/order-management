@@ -27,14 +27,56 @@ enum CustomerType {
   BULK
 }
 
+// Where a partner is in setting up their account. Customers the team adds by
+// hand are APPROVED from the start.
+enum OnboardingStatus {
+  INVITED // the team made a login, the partner hasn't used it yet
+  FILLING // going through the four steps
+  SENT // waiting for the team to check
+  FIX_ASKED // the team asked for something to be fixed
+  APPROVED
+  DECLINED // turned down by the team
+}
+
+enum PartnerOrigin {
+  TEAM // added by the team with all their details
+  INVITED
+  SIGNED_UP
+}
+
+enum BusinessType {
+  PROPRIETORSHIP
+  PARTNERSHIP
+  LLP
+  PRIVATE_LIMITED
+  OTHER
+}
+
 model Customer {
   id               String                @id @default(cuid())
-  companyName      String
+  companyName      String // empty until a partner who signed up fills in step 1
   contactName      String?
   email            String?
   phone            String?
   whatsappOptIn    Boolean               @default(false)
+  hasGstin         Boolean? // the partner's own answer; null = never asked
   gstin            String?
+  pan              String?
+  businessType     BusinessType?
+  // FSSAI. hasFssai false = they answered "not yet"; null = never asked.
+  hasFssai         Boolean?
+  fssaiNumber      String?
+  fssaiValidUntil  DateTime?
+  origin           PartnerOrigin         @default(TEAM)
+  onboarding       OnboardingStatus      @default(APPROVED)
+  portalOpen       Boolean               @default(true) // false = only the setup pages, no ordering
+  setupStep        Int                   @default(1) // furthest of the four steps reached
+  setupDraft       Json? // what they typed but haven't saved yet, per step
+  sentAt           DateTime?
+  approvedAt       DateTime?
+  documents        CustomerDocument[]
+  checks           OnboardingCheck[]
+  setupEvents      OnboardingEvent[]
   type             CustomerType          @default(WHITE_LABEL)
   paymentTermId    String?
   paymentTerm      PaymentTerm?          @relation(fields: [paymentTermId], references: [id])
@@ -46,25 +88,99 @@ model Customer {
   addresses        Address[]
   specialRates     CustomerProductRate[]
   orders           Order[]
+  mrpChanges       MrpChange[]
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
+
+  @@index([onboarding])
 }
 
 model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  emailConfirmed     Boolean   @default(true) // false = signed up while the portal couldn't send email
+  name               String
+  phone              String?
+  passwordHash       String
+  mustChangePassword Boolean   @default(false) // logged in with a temporary password from the team
+  role               UserRole
+  active             Boolean   @default(true)
+  customerId         String?
+  customer           Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([customerId])
+}
+
+// Someone creating their own login. It becomes a User and a Customer once they
+// enter the code sent to their email.
+model PartnerSignUp {
   id           String    @id @default(cuid())
   email        String    @unique
   name         String
-  phone        String?
+  phone        String
   passwordHash String
-  role         UserRole
-  active       Boolean   @default(true)
-  customerId   String?
-  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  lastLoginAt  DateTime?
+  codeHash     String
+  codeSentAt   DateTime
+  codeExpires  DateTime
+  tries        Int       @default(0) // wrong codes entered since the last code was sent
+  sends        Int       @default(1) // codes sent since sendsSince
+  sendsSince   DateTime  @default(now())
+  ipHash       String?
+  confirmedAt  DateTime?
   createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
 
-  @@index([customerId])
+  @@index([ipHash, createdAt])
+}
+
+// A file a partner gave the team. `kind` is "fssai", "extra" or the key of a
+// document type in Settings, Partner setup. One file per kind, except "extra".
+model CustomerDocument {
+  id           String   @id @default(cuid())
+  customerId   String
+  customer     Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  kind         String
+  label        String // name of the document type when it was uploaded
+  fileKey      String   @unique
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  @@index([customerId, kind])
+}
+
+enum CheckResult {
+  GOOD
+  FIX
+}
+
+// The team's verdict on one part of what a partner sent: "company", "fssai",
+// "extra" or a document kind. result null = sent again, to be checked again.
+model OnboardingCheck {
+  id         String       @id @default(cuid())
+  customerId String
+  customer   Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  item       String
+  result     CheckResult?
+  note       String? // what to fix, shown to the partner
+  fixedAt    DateTime? // the partner changed it since the fix was asked
+  updatedAt  DateTime     @updatedAt
+
+  @@unique([customerId, item])
+}
+
+model OnboardingEvent {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  text       String
+  createdAt  DateTime @default(now())
+
+  @@index([customerId, createdAt])
 }
 
 model CustomerBrand {
@@ -82,13 +198,15 @@ model Address {
   customerId String
   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
   label      String // "Warehouse", "Head office"
+  name       String? // company on the bill, or who receives the goods; null = the customer's own name
   line1      String
   line2      String?
   city       String
   state      String
   pincode    String
   phone      String?
-  isDefault  Boolean  @default(false)
+  isDefault  Boolean  @default(false) // the ship-to address checkout starts with
+  isBilling  Boolean  @default(false) // the bill-to address; the same row can be both
   createdAt  DateTime @default(now())
 
   @@index([customerId])
@@ -97,19 +215,33 @@ model Address {
 // ─────────────────────────── Product masters ───────────────────────────
 
 model Product {
-  id           String                @id @default(cuid())
-  bulkRates    ProductBulkRate[]
-  name         String                @unique
-  hsnCode      String?
-  gstBps       Int                   @default(500)
-  pastel       String                @default("banana") // colour token for tiles
-  sortOrder    Int                   @default(0)
-  active       Boolean               @default(true)
-  rates        ProductRate[]
-  specialRates CustomerProductRate[]
-  fills        ProductPouchFill[]
-  createdAt    DateTime              @default(now())
-  updatedAt    DateTime              @updatedAt
+  id             String                @id @default(cuid())
+  bulkRates      ProductBulkRate[]
+  name           String                @unique
+  description    String? // short line shown to partners under the name
+  hsnCode        String?
+  gstBps         Int                   @default(500)
+  // When the photo (ProductImage) last changed; null = no photo yet. Used to bust caches.
+  imageUpdatedAt DateTime?
+  image          ProductImage?
+  sortOrder      Int                   @default(0)
+  active         Boolean               @default(true)
+  rates          ProductRate[]
+  specialRates   CustomerProductRate[]
+  fills          ProductPouchFill[]
+  volumeRates    ProductVolumeRate[]
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+}
+
+// The product's uploaded photo, kept in the database (resized on upload) so it
+// needs no file storage and survives redeploys. Served by /api/product-image/[id].
+model ProductImage {
+  productId String   @id
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  data      Bytes
+  mime      String
+  updatedAt DateTime @updatedAt
 }
 
 model ProductRate {
@@ -122,6 +254,28 @@ model ProductRate {
   createdAt      DateTime @default(now())
 
   @@index([productId, effectiveFrom])
+}
+
+enum VolumeRateKind {
+  RATE // value = the new rate per kg, in paise
+  AMOUNT_OFF // value = paise off the rate per kg
+  PERCENT_OFF // value = basis points off the rate per kg
+}
+
+// A cheaper rate per kg from a quantity of pouches on one order line. Set by
+// the admin per product. The lowest rate a line qualifies for is used.
+model ProductVolumeRate {
+  id        String         @id @default(cuid())
+  productId String
+  product   Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  pouchId   String? // null = any pouch
+  pouch     Pouch?         @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  minQty    Int
+  kind      VolumeRateKind
+  value     Int
+  createdAt DateTime       @default(now())
+
+  @@index([productId, minQty])
 }
 
 // Per-kg rate for bulk (loose, no white label) orders.
@@ -155,9 +309,10 @@ model CustomerProductRate {
 
 model LabelSpec {
   id       String      @id @default(cuid())
-  code     String      @unique // "2x4"
-  widthIn  Float
+  code     String      @unique // name shown everywhere, "2x4" by default
+  widthIn  Float // always stored in inches; `unit` is how the admin enters and sees it
   heightIn Float
+  unit     SizeUnit    @default(IN)
   rates    LabelRate[]
   pouches  Pouch[]
 }
@@ -175,24 +330,66 @@ model LabelRate {
 }
 
 model Pouch {
-  id            String             @id @default(cuid())
-  code          String             @unique // "4x6"
-  widthIn       Float
-  heightIn      Float
-  labelSpecId   String
-  labelSpec     LabelSpec          @relation(fields: [labelSpecId], references: [id])
+  id                 String              @id @default(cuid())
+  code               String              @unique // name shown everywhere, "4x6" by default
+  type               String? // "Stand-up zip", "Flat", ...
+  widthIn            Float // always stored in inches; `unit` is how the admin enters and sees it
+  heightIn           Float
+  unit               SizeUnit            @default(IN)
+  labelSpecId        String
+  labelSpec          LabelSpec           @relation(fields: [labelSpecId], references: [id])
   // Label zone on the mockup, as fractions of the pouch face (0..1).
-  zoneX         Float              @default(0.25)
-  zoneY         Float              @default(0.3)
-  zoneW         Float              @default(0.5)
-  zoneH         Float              @default(0.45)
-  minQty        Int                @default(500)
-  qtyStep       Int                @default(100)
-  sortOrder     Int                @default(0)
-  active        Boolean            @default(true)
-  rates         PouchRate[]
-  shippingRates ShippingRate[]
-  fills         ProductPouchFill[]
+  zoneX              Float               @default(0.25)
+  zoneY              Float               @default(0.3)
+  zoneW              Float               @default(0.5)
+  zoneH              Float               @default(0.45)
+  // When the photo (PouchImage) last changed; null = the drawn pouch is shown.
+  imageUpdatedAt     DateTime?
+  image              PouchImage?
+  // Back of the pouch: its photo, and the area where the product details and MRP are printed.
+  backImageUpdatedAt DateTime?
+  backImage          PouchBackImage?
+  backZoneX          Float               @default(0.12)
+  backZoneY          Float               @default(0.24)
+  backZoneW          Float               @default(0.76)
+  backZoneH          Float               @default(0.5)
+  minQty             Int                 @default(500)
+  qtyStep            Int                 @default(100)
+  sortOrder          Int                 @default(0)
+  active             Boolean             @default(true)
+  rates              PouchRate[]
+  shippingRates      ShippingRate[]
+  fills              ProductPouchFill[]
+  shippingRules      ShippingRule[]
+  volumeRates        ProductVolumeRate[]
+}
+
+enum SizeUnit {
+  IN
+  CM
+}
+
+enum FillMode {
+  FIXED
+  ADJUSTABLE
+}
+
+// A photo of the empty pouch, front on. Partners see their label placed on it.
+model PouchImage {
+  pouchId   String   @id
+  pouch     Pouch    @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  data      Bytes
+  mime      String
+  updatedAt DateTime @updatedAt
+}
+
+// The same for the back of the pouch.
+model PouchBackImage {
+  pouchId   String   @id
+  pouch     Pouch    @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  data      Bytes
+  mime      String
+  updatedAt DateTime @updatedAt
 }
 
 model PouchRate {
@@ -220,14 +417,48 @@ model ShippingRate {
 }
 
 model ProductPouchFill {
-  id        String  @id @default(cuid())
-  productId String
-  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
-  pouchId   String
-  pouch     Pouch   @relation(fields: [pouchId], references: [id], onDelete: Cascade)
-  fillGrams Int
+  id            String   @id @default(cuid())
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  pouchId       String
+  pouch         Pouch    @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  fillGrams     Int
+  // Weight rule for this fruit in this pouch. FIXED: always fillGrams.
+  // ADJUSTABLE: the partner picks min..max in steps; fillGrams is the starting point.
+  fillMode      FillMode @default(FIXED)
+  minFillGrams  Int?
+  maxFillGrams  Int?
+  fillStepGrams Int?
 
   @@unique([productId, pouchId])
+}
+
+// ───────────────────────────── Shipping ─────────────────────────────
+//
+// Every pouch has a standard shipping rate per pouch (ShippingRate). Rules
+// replace it for some orders: the first active rule, in sortOrder, whose pouch,
+// destination and quantity all match gives the rate. No match = standard rate.
+
+model ShippingZone {
+  id     String         @id @default(cuid())
+  name   String         @unique
+  states String[] // state names as on the address form
+  rules  ShippingRule[]
+}
+
+model ShippingRule {
+  id        String        @id @default(cuid())
+  pouchId   String? // null = any pouch
+  pouch     Pouch?        @relation(fields: [pouchId], references: [id], onDelete: Cascade)
+  zoneId    String? // null = anywhere
+  zone      ShippingZone? @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  minQty    Int           @default(1) // pouches on the order line
+  ratePaise Int // per pouch; 0 = free shipping
+  sortOrder Int           @default(0)
+  active    Boolean       @default(true)
+  createdAt DateTime      @default(now())
+
+  @@index([sortOrder])
 }
 
 // ─────────────────────────────── Terms ───────────────────────────────
@@ -272,9 +503,11 @@ model Order {
   id               String             @id @default(cuid())
   number           String             @unique
   type             OrderType          @default(WHITE_LABEL)
+  // Placed by the team from Test orders. Never counted in sales, never shown to the partner, no alerts.
+  isTest           Boolean            @default(false)
   customerId       String
   customer         Customer           @relation(fields: [customerId], references: [id])
-  brandName        String
+  brandName        String? // no longer asked (2026-12); kept for older orders
   status           OrderStatus        @default(PLACED)
   // Payment term snapshot
   termName         String
@@ -283,6 +516,8 @@ model Order {
   creditDays       Int?
   // Delivery snapshot
   shipTo           Json
+  // Billing party as entered at checkout (name, GSTIN, address). Null on older orders.
+  billTo           Json?
   notes            String?
   subtotalPaise    Int
   gstEstimatePaise Int
@@ -293,6 +528,7 @@ model Order {
   events           OrderStatusEvent[]
   payments         Payment[]
   dispatch         Dispatch?
+  mrpChanges       MrpChange[]
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
@@ -301,30 +537,57 @@ model Order {
 }
 
 model OrderItem {
-  id                String    @id @default(cuid())
-  orderId           String
-  order             Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId         String
-  pouchId           String? // null for bulk lines
+  id                 String    @id @default(cuid())
+  orderId            String
+  order              Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId          String
+  pouchId            String? // null for bulk lines
   // Rate snapshot: never changes after the order is placed.
   // Bulk lines: unit "kg", fillGrams 1000, unit price = rate per kg.
-  unit              String    @default("pcs")
-  productName       String
-  pouchCode         String
-  labelCode         String?
-  fillGrams         Int
-  ratePerKgPaise    Int
-  pouchRatePaise    Int
-  labelRatePaise    Int
-  shippingRatePaise Int
-  unitPricePaise    Int
-  quantity          Int
-  lineTotalPaise    Int
-  hsnCode           String?
-  gstBps            Int
-  artworks          Artwork[]
+  unit               String    @default("pcs")
+  productName        String
+  pouchCode          String
+  labelCode          String?
+  fillGrams          Int
+  ratePerKgPaise     Int
+  // The rate per kg before a quantity rate lowered it; null when none applied.
+  baseRatePerKgPaise Int?
+  pouchRatePaise     Int
+  labelRatePaise     Int
+  shippingRatePaise  Int
+  unitPricePaise     Int
+  quantity           Int
+  lineTotalPaise     Int
+  hsnCode            String?
+  gstBps             Int
+  // The MRP the partner wants printed on the back of the pouch. Null = not given yet.
+  mrpPaise           Int?
+  artworks           Artwork[]
 
   @@index([orderId])
+}
+
+// Every time a partner's MRP for a fruit, pouch and weight is first set or changes.
+model MrpChange {
+  id          String   @id @default(cuid())
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orderId     String
+  order       Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId   String
+  pouchId     String
+  productName String
+  pouchCode   String
+  fillGrams   Int
+  oldPaise    Int? // null = the first MRP for this fruit, pouch and weight
+  newPaise    Int
+  isTest      Boolean  @default(false)
+  byUserId    String?
+  byName      String?
+  createdAt   DateTime @default(now())
+
+  @@index([customerId, productId, pouchId, fillGrams, createdAt])
+  @@index([createdAt])
 }
 
 model OrderStatusEvent {

@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import { PouchMockup } from "@/components/orders/pouch-mockup";
+import { PouchBackMockup, PouchMockup, type BackDetails } from "@/components/orders/pouch-mockup";
 import { Table, Td, Th } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
 import { formatDay } from "@/lib/dates";
@@ -44,6 +44,8 @@ type Item = {
   labelCode: string | null;
   fillGrams: number;
   ratePerKgPaise: number;
+  baseRatePerKgPaise: number | null;
+  mrpPaise: number | null;
   pouchRatePaise: number;
   labelRatePaise: number;
   shippingRatePaise: number;
@@ -91,11 +93,13 @@ export function ItemsTable({ items, subtotal, gst, total }: { items: Item[]; sub
               <b>{i.productName}</b> · {i.pouchCode}
               <span className="block text-xs text-ink/60">
                 {i.fillGrams} g · GST {i.gstBps / 100}%
+                {i.mrpPaise != null ? ` · MRP ${formatPaise(i.mrpPaise)}` : ""}
               </span>
             </Td>
             <Td>
               {formatPaise(Math.round((i.fillGrams * i.ratePerKgPaise) / 1000))}
               <span className="block text-xs text-ink/60">@ {formatPaise(i.ratePerKgPaise)}/kg</span>
+              {i.baseRatePerKgPaise != null ? <span className="block text-xs text-leaf-deep">quantity rate, normally {formatPaise(i.baseRatePerKgPaise)}/kg</span> : null}
             </Td>
             <Td>{formatPaise(i.pouchRatePaise)}</Td>
             <Td>
@@ -190,28 +194,32 @@ export function ArtworkBadge({ status }: { status: ArtworkRow["status"] }) {
   return <span className={cn("rounded-pill px-3 py-0.5 text-xs", ART_TONE[status])}>{ART_LABEL[status]}</span>;
 }
 
+/** Both sides of the pouch: the latest label on the front, the product details and MRP on the back. */
 export function LatestArtwork({
   art,
   pouch,
-  pastel,
+  back,
   caption,
 }: {
   art: ArtworkRow | undefined;
-  pouch: { widthIn: number; heightIn: number; zone: { x: number; y: number; w: number; h: number } };
-  pastel: string;
+  pouch: { widthIn: number; heightIn: number; zone: { x: number; y: number; w: number; h: number }; imageUrl?: string | null; back: { zone: { x: number; y: number; w: number; h: number }; imageUrl: string | null } };
+  back: BackDetails;
   caption: string;
 }) {
   return (
-    <PouchMockup
-      widthIn={pouch.widthIn}
-      heightIn={pouch.heightIn}
-      zone={pouch.zone}
-      pastel={pastel}
-      imageUrl={art ? `/api/files/${art.fileKey}` : null}
-      isPdf={art?.mimeType === "application/pdf"}
-      placement={art ? { x: art.placeX, y: art.placeY, scale: art.scale } : undefined}
-      caption={caption}
-    />
+    <div className="grid gap-5 sm:grid-cols-2">
+      <PouchMockup
+        widthIn={pouch.widthIn}
+        heightIn={pouch.heightIn}
+        zone={pouch.zone}
+        pouchImageUrl={pouch.imageUrl}
+        imageUrl={art ? `/api/files/${art.fileKey}` : null}
+        isPdf={art?.mimeType === "application/pdf"}
+        placement={art ? { x: art.placeX, y: art.placeY, scale: art.scale } : undefined}
+        caption={`Front · ${caption}`}
+      />
+      <PouchBackMockup widthIn={pouch.widthIn} heightIn={pouch.heightIn} back={pouch.back} details={back} caption="Back" />
+    </div>
   );
 }
 
@@ -220,7 +228,7 @@ export function ArtworkHistory({ artworks }: { artworks: ArtworkRow[] }) {
   return (
     <ol className="flex flex-col gap-3">
       {artworks.map((a) => (
-        <li key={a.id} className="rounded-[18px] bg-mint-soft p-3 text-sm">
+        <li key={a.id} className="rounded-field bg-mint-soft p-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
               <b>Version {a.version}</b> ·{" "}
@@ -267,7 +275,7 @@ export function ShipTo({ value }: { value: unknown }) {
   const a = (value ?? {}) as Record<string, string | null>;
   return (
     <address className="not-italic">
-      <b>{a.label}</b>
+      <b>{a.name || a.label}</b>
       <br />
       {a.line1}
       {a.line2 ? `, ${a.line2}` : ""}
@@ -280,5 +288,18 @@ export function ShipTo({ value }: { value: unknown }) {
         </>
       ) : null}
     </address>
+  );
+}
+
+/** Billing party saved at checkout (orders placed before it existed have none). */
+export function BillTo({ value }: { value: unknown }) {
+  if (!value) return null;
+  const a = value as Record<string, string | null>;
+  return (
+    <div>
+      <ShipTo value={a} />
+      {a.gstin ? <p>GSTIN {a.gstin}</p> : null}
+      {a.email ? <p>{a.email}</p> : null}
+    </div>
   );
 }
