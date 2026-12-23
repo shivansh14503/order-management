@@ -3,7 +3,8 @@
 import { Check, Lock, Minus, Plus, SlidersHorizontal, Trash2, TrendingDown } from "lucide-react";
 import { useMemo, useState, useTransition } from "react";
 import { placeOrder } from "@/app/portal/orders/actions";
-import { ArtworkPicker, type UploadedFile } from "@/components/orders/artwork-picker";
+import { ArtworkPicker } from "@/components/orders/artwork-picker";
+import type { UploadedFile } from "@/lib/upload-client";
 import { ProductCardBody, ProductPhoto, productCardClass } from "@/components/orders/product-photo";
 import { DEFAULT_PLACEMENT, PouchBackMockup, PouchMockup, type Placement } from "@/components/orders/pouch-mockup";
 import type { Catalog, CatalogOption, CatalogProduct } from "@/lib/catalog";

@@ -10,12 +10,17 @@ import { LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { SidePanel } from "@/components/ui/side-panel";
 import { Table, Td, Th } from "@/components/ui/table";
+import { TabLinks } from "@/components/ui/tabs";
+import { getCurrentUser } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { formatShortDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatRupees } from "@/lib/format";
 import { customerFilters, customersWhere } from "@/lib/admin-queries";
+import { BEING_SET_UP } from "@/lib/onboarding";
 import { createCustomer } from "./actions";
+import { InviteForm } from "./login-panels";
+import { SetupList } from "./setup-list";
 
 export const metadata: Metadata = { title: "Customers" };
 
@@ -24,8 +29,13 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
   const filters = customerFilters(sp);
   const { q, type, state } = filters;
   const adding = sp.add === "1";
+  const inviting = sp.invite === "1";
+  const setupList = sp.list === "setup";
+  const id = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
 
-  const [customers, terms] = await Promise.all([
+  const [me, settingUp, customers, terms] = await Promise.all([
+    getCurrentUser(),
+    db.customer.count({ where: { onboarding: { in: [...BEING_SET_UP] } } }),
     db.customer.findMany({
       where: customersWhere(filters),
       orderBy: { companyName: "asc" },
@@ -41,19 +51,35 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
     }),
     db.paymentTerm.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
   ]);
+  const isAdmin = me?.role === "ADMIN";
+  const base = setupList ? "/admin/customers?list=setup" : "/admin/customers";
   const filtered = Boolean(q || type || state !== "active");
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Customers"
-        subtitle="White-label partners and bulk buyers."
+        subtitle="Partners and bulk buyers."
         actions={
-          <ButtonLink href="/admin/customers?add=1" scroll={false}>
-            <Plus className="size-4" aria-hidden /> Add customer
+          // Only admins can make logins, so staff get the full form.
+          <ButtonLink href={isAdmin ? `${base}${setupList ? "&" : "?"}invite=1` : "/admin/customers?add=1"} scroll={false}>
+            <Plus className="size-4" aria-hidden /> {isAdmin ? "Invite a partner" : "Add customer"}
           </ButtonLink>
         }
       />
+      <div className="self-start">
+        <TabLinks
+          active={setupList ? "setup" : "all"}
+          tabs={[
+            { key: "all", label: "Customers", href: "/admin/customers" },
+            { key: "setup", label: `Being set up · ${settingUp}`, href: "/admin/customers?list=setup" },
+          ]}
+        />
+      </div>
+      {setupList ? (
+        <SetupList declined={sp.declined === "1"} panel={{ remind: id(sp.remind), resend: id(sp.resend) }} isAdmin={isAdmin} />
+      ) : (
+        <>
       <form className="flex flex-wrap items-center gap-2" action="/admin/customers" role="search">
         <span className="relative">
           <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink/50" aria-hidden />
@@ -89,7 +115,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
           filtered ? (
             <EmptyState title="No customers match">Try another search or filter.</EmptyState>
           ) : (
-            <EmptyState title="No customers yet">Use “Add customer” to add your first partner.</EmptyState>
+            <EmptyState title="No customers yet">Use “Invite a partner” to add your first one.</EmptyState>
           )
         ) : (
           <>
@@ -164,6 +190,14 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
           <Download className="size-4" aria-hidden /> Download CSV
         </a>
       </p>
+        </>
+      )}
+
+      {inviting && isAdmin ? (
+        <SidePanel title="Invite a partner" closeHref={base}>
+          <InviteForm terms={terms} />
+        </SidePanel>
+      ) : null}
 
       {adding ? (
         <SidePanel title="Add a customer" closeHref="/admin/customers">

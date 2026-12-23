@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { back, dateIST, optStr, paise, str } from "@/lib/forms";
+import { PAN_RE } from "@/lib/onboarding";
 import { GSTIN_RE as GSTIN } from "@/lib/party";
 import { readParties, saveParties } from "@/lib/party-save";
 import { hashPassword } from "@/lib/password";
@@ -23,6 +24,10 @@ function customerFields(fd: FormData, path: string) {
   if (!companyName) back(path, { error: "Company name is required" });
   const gstin = optStr(fd, "gstin")?.toUpperCase() ?? null;
   if (gstin && !GSTIN.test(gstin)) back(path, { error: "That GSTIN doesn't look right (15 characters, like 06ABCDE1234F1Z5)" });
+  const pan = optStr(fd, "pan")?.toUpperCase() ?? null;
+  if (pan && !PAN_RE.test(pan)) back(path, { error: "That PAN doesn't look right (10 characters, like ABCDE1234F)" });
+  const fssaiNumber = optStr(fd, "fssaiNumber");
+  if (fssaiNumber && !/^\d{14}$/.test(fssaiNumber)) back(path, { error: "An FSSAI number has 14 digits" });
   const limitRaw = str(fd, "creditLimit");
   const creditLimitPaise = limitRaw ? paise(fd, "creditLimit") : null;
   if (limitRaw && creditLimitPaise == null) back(path, { error: "Credit limit must be an amount in rupees" });
@@ -34,6 +39,9 @@ function customerFields(fd: FormData, path: string) {
     phone: optStr(fd, "phone"),
     whatsappOptIn: fd.get("whatsappOptIn") === "on",
     gstin,
+    pan,
+    fssaiNumber,
+    ...(fssaiNumber ? { hasFssai: true } : {}),
     type: type as "BULK" | "WHITE_LABEL",
     paymentTermId: optStr(fd, "paymentTermId"),
     creditLimitPaise,

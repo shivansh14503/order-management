@@ -14,6 +14,8 @@ describe("roles", () => {
     expect(areaForPath("/administrator")).toBeNull();
     expect(areaForPath("/portal/orders/new")).toBe("portal");
     expect(areaForPath("/portals")).toBeNull();
+    expect(areaForPath("/onboarding/company")).toBe("portal");
+    expect(areaForPath("/signup")).toBeNull();
     expect(areaForPath("/login")).toBeNull();
   });
 

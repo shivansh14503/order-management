@@ -27,14 +27,56 @@ enum CustomerType {
   BULK
 }
 
+// Where a partner is in setting up their account. Customers the team adds by
+// hand are APPROVED from the start.
+enum OnboardingStatus {
+  INVITED // the team made a login, the partner hasn't used it yet
+  FILLING // going through the four steps
+  SENT // waiting for the team to check
+  FIX_ASKED // the team asked for something to be fixed
+  APPROVED
+  DECLINED // turned down by the team
+}
+
+enum PartnerOrigin {
+  TEAM // added by the team with all their details
+  INVITED
+  SIGNED_UP
+}
+
+enum BusinessType {
+  PROPRIETORSHIP
+  PARTNERSHIP
+  LLP
+  PRIVATE_LIMITED
+  OTHER
+}
+
 model Customer {
   id               String                @id @default(cuid())
-  companyName      String
+  companyName      String // empty until a partner who signed up fills in step 1
   contactName      String?
   email            String?
   phone            String?
   whatsappOptIn    Boolean               @default(false)
+  hasGstin         Boolean? // the partner's own answer; null = never asked
   gstin            String?
+  pan              String?
+  businessType     BusinessType?
+  // FSSAI. hasFssai false = they answered "not yet"; null = never asked.
+  hasFssai         Boolean?
+  fssaiNumber      String?
+  fssaiValidUntil  DateTime?
+  origin           PartnerOrigin         @default(TEAM)
+  onboarding       OnboardingStatus      @default(APPROVED)
+  portalOpen       Boolean               @default(true) // false = only the setup pages, no ordering
+  setupStep        Int                   @default(1) // furthest of the four steps reached
+  setupDraft       Json? // what they typed but haven't saved yet, per step
+  sentAt           DateTime?
+  approvedAt       DateTime?
+  documents        CustomerDocument[]
+  checks           OnboardingCheck[]
+  setupEvents      OnboardingEvent[]
   type             CustomerType          @default(WHITE_LABEL)
   paymentTermId    String?
   paymentTerm      PaymentTerm?          @relation(fields: [paymentTermId], references: [id])
@@ -49,23 +91,96 @@ model Customer {
   mrpChanges       MrpChange[]
   createdAt        DateTime              @default(now())
   updatedAt        DateTime              @updatedAt
+
+  @@index([onboarding])
 }
 
 model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  emailConfirmed     Boolean   @default(true) // false = signed up while the portal couldn't send email
+  name               String
+  phone              String?
+  passwordHash       String
+  mustChangePassword Boolean   @default(false) // logged in with a temporary password from the team
+  role               UserRole
+  active             Boolean   @default(true)
+  customerId         String?
+  customer           Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([customerId])
+}
+
+// Someone creating their own login. It becomes a User and a Customer once they
+// enter the code sent to their email.
+model PartnerSignUp {
   id           String    @id @default(cuid())
   email        String    @unique
   name         String
-  phone        String?
+  phone        String
   passwordHash String
-  role         UserRole
-  active       Boolean   @default(true)
-  customerId   String?
-  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  lastLoginAt  DateTime?
+  codeHash     String
+  codeSentAt   DateTime
+  codeExpires  DateTime
+  tries        Int       @default(0) // wrong codes entered since the last code was sent
+  sends        Int       @default(1) // codes sent since sendsSince
+  sendsSince   DateTime  @default(now())
+  ipHash       String?
+  confirmedAt  DateTime?
   createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
 
-  @@index([customerId])
+  @@index([ipHash, createdAt])
+}
+
+// A file a partner gave the team. `kind` is "fssai", "extra" or the key of a
+// document type in Settings, Partner setup. One file per kind, except "extra".
+model CustomerDocument {
+  id           String   @id @default(cuid())
+  customerId   String
+  customer     Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  kind         String
+  label        String // name of the document type when it was uploaded
+  fileKey      String   @unique
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  uploadedById String?
+  createdAt    DateTime @default(now())
+
+  @@index([customerId, kind])
+}
+
+enum CheckResult {
+  GOOD
+  FIX
+}
+
+// The team's verdict on one part of what a partner sent: "company", "fssai",
+// "extra" or a document kind. result null = sent again, to be checked again.
+model OnboardingCheck {
+  id         String       @id @default(cuid())
+  customerId String
+  customer   Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  item       String
+  result     CheckResult?
+  note       String? // what to fix, shown to the partner
+  fixedAt    DateTime? // the partner changed it since the fix was asked
+  updatedAt  DateTime     @updatedAt
+
+  @@unique([customerId, item])
+}
+
+model OnboardingEvent {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  text       String
+  createdAt  DateTime @default(now())
+
+  @@index([customerId, createdAt])
 }
 
 model CustomerBrand {

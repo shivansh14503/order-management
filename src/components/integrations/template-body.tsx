@@ -14,6 +14,9 @@ const SAMPLE: Record<string, string> = {
   awb: "1234567890",
   tracking_link: "https://track.example.com/1234567890",
   order_link: "https://snobite-portal.vercel.app/portal/orders/…",
+  contact: "Riya Sharma",
+  note: "FSSAI: The photo is blurred. Please send the PDF from FoSCoS.",
+  portal_link: "https://snobite-portal.vercel.app/onboarding",
 };
 
 const fill = (text: string) => text.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, v: string) => SAMPLE[v] ?? m);
@@ -53,7 +56,7 @@ export function TemplateBody({ defaultValue, variables, rows, subject }: { defau
         </div>
       </div>
       <div className="rounded-field bg-mint-soft p-4">
-        <p className="mb-2 text-xs uppercase tracking-[1.3px] text-ink/70">Preview with a sample order</p>
+        <p className="mb-2 text-xs uppercase tracking-[1.3px] text-ink/70">Preview with sample details</p>
         {subject ? <p className="mb-2 font-bold">{fill(subject)}</p> : null}
         <p className="whitespace-pre-wrap text-[15px]">{fill(body)}</p>
       </div>

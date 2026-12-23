@@ -23,7 +23,7 @@ export const metadata: Metadata = { title: "Test orders" };
 export default async function TestingPage() {
   await requirePageRole("ADMIN", "STAFF");
   const [customers, orders] = await Promise.all([
-    db.customer.findMany({ where: { active: true }, orderBy: { companyName: "asc" }, select: { id: true, companyName: true, type: true } }),
+    db.customer.findMany({ where: { active: true, portalOpen: true }, orderBy: { companyName: "asc" }, select: { id: true, companyName: true, type: true } }),
     db.order.findMany({
       where: { isTest: true },
       orderBy: { placedAt: "desc" },

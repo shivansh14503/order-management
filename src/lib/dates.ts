@@ -27,3 +27,14 @@ export function formatDay(date: Date): string {
 export function formatShortDay(date: Date): string {
   return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: BUSINESS_TZ }).format(date);
 }
+
+/** "2026-12-18" in India time, as date inputs and forms use it. */
+export function dayIST(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: BUSINESS_TZ }).format(date);
+}
+
+/** "18 Dec 2026, 4:10 pm" */
+export function formatMoment(date: Date): string {
+  const time = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: BUSINESS_TZ }).format(date);
+  return `${formatShortDay(date)}, ${time.toLowerCase()}`;
+}

@@ -13,7 +13,7 @@ import { requirePageRole } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { db } from "@/lib/db";
 import { decryptJson } from "@/lib/integrations";
-import { EVENT_LABEL, TEMPLATE_VARIABLES, type NotifyEvent } from "@/lib/notify-events";
+import { EVENT_LABEL, variablesFor, type NotifyEvent } from "@/lib/notify-events";
 import { DEFAULT_TALLY } from "@/lib/tally";
 import { saveIntegration, saveTemplate, testSend, toggleTemplate } from "./actions";
 
@@ -282,7 +282,7 @@ async function Templates({ editId }: { editId: string | null }) {
             )}
             <TemplateBody
               defaultValue={editing.body}
-              variables={TEMPLATE_VARIABLES}
+              variables={variablesFor(editing.event)}
               rows={editing.channel === "EMAIL" ? 8 : 4}
               subject={editing.channel === "EMAIL" ? (editing.subject ?? "") : undefined}
             />

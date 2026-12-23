@@ -9,18 +9,21 @@ import { requireArea } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { failedAlertsThisWeek } from "@/lib/metrics";
 import { adminNav } from "@/lib/nav";
+import { countWaiting } from "@/lib/onboarding-data";
 import { ORDER_GROUPS } from "@/lib/order-groups";
 
 const roleLabel = { ADMIN: "Admin", STAFF: "Staff", CUSTOMER: "Partner" } as const;
 
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   const user = await requireArea("admin");
-  const [needAction, failedAlerts] = await Promise.all([
+  const [needAction, waiting, failedAlerts] = await Promise.all([
     db.order.count({ where: { isTest: false, status: { in: [...ORDER_GROUPS.action.statuses] } } }),
+    countWaiting(),
     user.role === "ADMIN" ? failedAlertsThisWeek() : 0,
   ]);
   const badges: Partial<Record<string, NavBadge>> = {
     "/admin/orders": needAction ? { count: needAction, tone: "action", title: `${needAction} order${needAction === 1 ? "" : "s"} need action` } : undefined,
+    "/admin/customers": waiting ? { count: waiting, tone: "action", title: `${waiting} partner${waiting === 1 ? "" : "s"} waiting for you` } : undefined,
     "/admin/integrations": failedAlerts ? { count: failedAlerts, tone: "alert", title: `${failedAlerts} alert${failedAlerts === 1 ? "" : "s"} failed this week` } : undefined,
   };
   const items = adminNav

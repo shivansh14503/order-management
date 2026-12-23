@@ -8,6 +8,8 @@ import { getCatalog } from "@/lib/catalog";
 import { db } from "@/lib/db";
 import { notifyOrder } from "@/lib/notify";
 import { logStatus, nextOrderNumber, syncArtworkStatus } from "@/lib/orders";
+import { lacksFssai } from "@/lib/onboarding";
+import { getPartnerSetup } from "@/lib/partner-setup";
 import { BillTo, ShipTo } from "@/lib/party";
 import { linePrice } from "@/lib/line-price";
 import { logMrp } from "@/lib/mrp";
@@ -51,6 +53,12 @@ function orderingFor(user: CurrentUser, testCustomerId: string | null): { custom
   return testCustomerId ? { customerId: testCustomerId, isTest: true } : { error: "Choose a partner under Test orders first" };
 }
 
+/** Settings can keep ordering closed until a partner adds their FSSAI number. Test orders are let through. */
+async function orderingClosed(customer: { hasFssai: boolean | null; fssaiNumber: string | null }, isTest: boolean): Promise<string | null> {
+  if (isTest || !lacksFssai(customer) || (await getPartnerSetup()).noFssai !== "block") return null;
+  return "Add your FSSAI number on your Profile page to start ordering";
+}
+
 /** Send whoever placed the order to it, on their own side of the portal. */
 function openPlacedOrder(order: { id: string; number: string }, isTest: boolean): never {
   if (isTest) {
@@ -88,6 +96,8 @@ export async function placeOrder(input: unknown, testCustomerId: string | null =
     db.customer.findUnique({ where: { id: customerId }, include: { paymentTerm: true } }),
   ]);
   if (!customer) return { error: "That partner no longer exists" };
+  const closed = await orderingClosed(customer, isTest);
+  if (closed) return { error: closed };
   if (customer.type === "BULK") return { error: "This account orders in bulk. Please use the bulk order form." };
   const term = customer.paymentTerm ?? (await db.paymentTerm.findFirst({ where: { isDefault: true, active: true } }));
   if (!term) return { error: "Your account has no payment term yet. Please contact SnoBite." };
@@ -281,6 +291,8 @@ export async function placeBulkOrder(input: unknown, testCustomerId: string | nu
     getSettings(),
   ]);
   if (customer.type !== "BULK") return { error: "Bulk ordering isn't open on your account" };
+  const closed = await orderingClosed(customer, isTest);
+  if (closed) return { error: closed };
   if (!address) return { error: "Choose one of your delivery addresses" };
   const term = customer.paymentTerm ?? (await db.paymentTerm.findFirst({ where: { isDefault: true, active: true } }));
   if (!term) return { error: "Your account has no payment term yet. Please contact SnoBite." };

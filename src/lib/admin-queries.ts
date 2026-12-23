@@ -49,6 +49,8 @@ export function customersWhere({ q, type, state }: ReturnType<typeof customerFil
           ],
         }
       : {}),
+    // Partners still being set up have their own list.
+    portalOpen: true,
     ...(type ? { type } : {}),
     ...(state === "all" ? {} : { active: state === "active" }),
   };

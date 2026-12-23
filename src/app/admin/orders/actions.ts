@@ -6,6 +6,8 @@ import { db } from "@/lib/db";
 import { formatPaise } from "@/lib/format";
 import { back, dateIST, optStr, paise, str } from "@/lib/forms";
 import { notifyOrder } from "@/lib/notify";
+import { lacksFssai } from "@/lib/onboarding";
+import { getPartnerSetup } from "@/lib/partner-setup";
 import { logStatus, outstandingPaise, paidPaise, syncArtworkStatus } from "@/lib/orders";
 import { removeFile } from "@/lib/storage";
 import { canCancel, dispatchBlocker, MANUAL_NEXT, productionBlocker, STATUS_LABEL, type Status } from "@/lib/workflow";
@@ -62,6 +64,7 @@ async function gateFacts(orderId: string) {
     paidPaise: paid,
     creditLimitPaise: order.customer.creditLimitPaise,
     otherOutstandingPaise: order.termType === "CREDIT" ? await outstandingPaise(order.customerId, orderId) : 0,
+    fssaiHold: lacksFssai(order.customer) && (await getPartnerSetup()).noFssai === "hold",
   };
   return { order, facts };
 }

@@ -3,8 +3,9 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { partnerHome } from "@/lib/onboarding";
 import { DUMMY_HASH, verifyPassword } from "@/lib/password";
-import { areaForPath, canAccessArea, homeForRole } from "@/lib/roles";
+import { areaForPath, canAccessArea, homeForRole, type Role } from "@/lib/roles";
 import { getSession } from "@/lib/session";
 
 export type LoginState = {
@@ -43,12 +44,21 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
       role: true,
       active: true,
       passwordHash: true,
-      customer: { select: { active: true } },
+      mustChangePassword: true,
+      customer: { select: { active: true, portalOpen: true, onboarding: true, setupStep: true } },
     },
   });
+  // Someone who signed up but never entered the code from their email picks up there.
+  const signUp = user ? null : await db.partnerSignUp.findFirst({ where: { email, confirmedAt: null } });
 
   // Always run one bcrypt compare so response time doesn't reveal whether the email exists.
-  const ok = await verifyPassword(password, user?.passwordHash ?? DUMMY_HASH);
+  const ok = await verifyPassword(password, user?.passwordHash ?? signUp?.passwordHash ?? DUMMY_HASH);
+  if (signUp && ok) {
+    const session = await getSession();
+    session.signUpId = signUp.id;
+    await session.save();
+    redirect("/signup/confirm");
+  }
   const customerOk = user?.role !== "CUSTOMER" || user.customer?.active === true;
   if (!user || !ok || !user.active || !customerOk) {
     return { error: GENERIC_ERROR, email };
@@ -60,11 +70,13 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   await session.save();
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
 
-  redirect(safeNext(next, user.role) ?? homeForRole(user.role));
+  // A partner who isn't set up yet always goes to their setup first.
+  const home = user.role === "CUSTOMER" && user.customer ? partnerHome({ ...user.customer, mustChangePassword: user.mustChangePassword }) : homeForRole(user.role);
+  redirect(home === homeForRole(user.role) ? (safeNext(next, user.role) ?? home) : home);
 }
 
 /** Only follow `next` to a same-site path in an area this role may enter. */
-function safeNext(next: string | undefined, role: Parameters<typeof homeForRole>[0]) {
+function safeNext(next: string | undefined, role: Role) {
   if (!next || !next.startsWith("/") || next.startsWith("//")) return null;
   const area = areaForPath(next);
   return area && canAccessArea(role, area) ? next : null;
