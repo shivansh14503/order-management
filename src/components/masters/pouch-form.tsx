@@ -5,8 +5,8 @@ import { PhotoInput } from "@/components/masters/photo-input";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { cn } from "@/lib/cn";
 import { DEFAULT_BACK_ZONE, defaultZone, fromInches, toInches, unitLabel, type SizeUnit } from "@/lib/sizes";
+import { moveZone, resizeZone, setZonePart, zoneShape, type Corner, type Zone } from "@/lib/zone";
 
-type Zone = { x: number; y: number; w: number; h: number };
 type LabelOption = { id: string; code: string; widthIn: number; heightIn: number; size: string };
 
 export type PouchFormValue = {
@@ -20,13 +20,12 @@ export type PouchFormValue = {
   backZone: Zone | null;
 };
 
-const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const pct = (n: number) => String(Math.round(n * 1000) / 10);
 
 /**
  * Size, label and print areas of a pouch, with a live drawing of both sides.
  * The label area on the front can be dragged and resized on the drawing; it starts from the
- * label's real size on the pouch.
+ * label's real size on the pouch and always keeps the label's shape.
  */
 export function PouchShapeFields({ value, labels, photoUrl, backPhotoUrl }: { value: PouchFormValue; labels: LabelOption[]; photoUrl?: string | null; backPhotoUrl?: string | null }) {
   const [unit, setUnit] = useState<SizeUnit>(value.unit);
@@ -40,9 +39,14 @@ export function PouchShapeFields({ value, labels, photoUrl, backPhotoUrl }: { va
   const h = Number(height);
   const sized = w > 0 && h > 0;
   const label = labels.find((l) => l.id === labelId);
-  const fitted = sized && label ? defaultZone({ widthIn: toInches(w, unit), heightIn: toInches(h, unit) }, label) : null;
+  const pouch = { widthIn: toInches(w, unit), heightIn: toInches(h, unit) };
+  const fitted = sized && label ? defaultZone(pouch, label) : null;
+  const shape = sized && label ? zoneShape(pouch, label) : null;
+  // A saved area stays as it is until it's changed, but a new pouch size changes the shape it needs.
+  const resized = !!value.widthIn && !!value.heightIn && (w !== fromInches(value.widthIn, value.unit) || h !== fromInches(value.heightIn, value.unit));
+  const kept = zone && shape && resized ? setZonePart(zone, "w", zone.w, shape) : zone;
   // Until the admin moves the area, it follows the pouch and label sizes.
-  const shown = zone ?? fitted ?? { x: 0.25, y: 0.3, w: 0.5, h: 0.45 };
+  const shown = kept ?? fitted ?? { x: 0.25, y: 0.3, w: 0.5, h: 0.45 };
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
@@ -91,6 +95,7 @@ export function PouchShapeFields({ value, labels, photoUrl, backPhotoUrl }: { va
           title="Label area on the front (% of the pouch)"
           names={["zoneX", "zoneY", "zoneW", "zoneH"]}
           zone={shown}
+          shape={shape}
           onChange={setZone}
           onReset={fitted ? () => setZone(null) : undefined}
           resetText="Fit to the label's real size"
@@ -99,21 +104,23 @@ export function PouchShapeFields({ value, labels, photoUrl, backPhotoUrl }: { va
           title="Details and MRP area on the back (% of the pouch)"
           names={["backZoneX", "backZoneY", "backZoneW", "backZoneH"]}
           zone={backZone}
+          shape={null}
           onChange={setBackZone}
           onReset={() => setBackZone(DEFAULT_BACK_ZONE)}
           resetText="Use the usual area"
         />
-        <p className="text-sm text-ink/70">Drag a blue box on the drawing to move it, and its corner to resize it.</p>
+        <p className="text-sm text-ink/70">Drag a blue box on the drawing to move it, and its corners to resize it. The label area keeps the shape of the label.</p>
       </div>
 
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-1">
         <PouchSide
           side="Front"
           zone={shown}
+          shape={shape}
           onZone={setZone}
           boxText={label ? `${label.code} label` : "Label"}
           note="Partners see their label inside the blue box."
-          ratio={sized ? `${w} / ${h}` : "4 / 6"}
+          ratio={sized ? w / h : 4 / 6}
           photoUrl={photoUrl}
           inputName="photo"
           removeName="removePhoto"
@@ -121,10 +128,11 @@ export function PouchShapeFields({ value, labels, photoUrl, backPhotoUrl }: { va
         <PouchSide
           side="Back"
           zone={backZone}
+          shape={null}
           onZone={setBackZone}
           boxText="Details and MRP"
           note="The fruit, net weight and the partner's MRP go inside the blue box."
-          ratio={sized ? `${w} / ${h}` : "4 / 6"}
+          ratio={sized ? w / h : 4 / 6}
           photoUrl={backPhotoUrl}
           inputName="backPhoto"
           removeName="removeBackPhoto"
@@ -138,6 +146,7 @@ function ZoneInputs({
   title,
   names,
   zone,
+  shape,
   onChange,
   onReset,
   resetText,
@@ -145,6 +154,8 @@ function ZoneInputs({
   title: string;
   names: [string, string, string, string];
   zone: Zone;
+  /** The shape to keep (see zoneShape), or null when width and height are free. */
+  shape: number | null;
   onChange: (z: Zone) => void;
   onReset?: () => void;
   resetText: string;
@@ -155,10 +166,13 @@ function ZoneInputs({
     ["w", "Width"],
     ["h", "Height"],
   ] as const;
+  // What is being typed, so a field can be emptied or hold "12." before it's a number.
+  const [draft, setDraft] = useState<{ part: keyof Zone; text: string } | null>(null);
   const setPart = (k: keyof Zone, raw: string) => {
+    setDraft({ part: k, text: raw });
     const n = Number(raw);
-    if (raw === "" || !Number.isFinite(n)) return;
-    onChange({ ...zone, [k]: clamp(n / 100, 0, 1) });
+    if (raw.trim() === "" || !Number.isFinite(n)) return;
+    onChange(setZonePart(zone, k, n / 100, shape));
   };
   return (
     <fieldset className="flex flex-col gap-2">
@@ -166,10 +180,20 @@ function ZoneInputs({
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {parts.map(([k, text], i) => (
           <Label key={k} text={text}>
-            <Input name={names[i]} inputMode="decimal" value={pct(zone[k])} onChange={(e) => setPart(k, e.target.value)} />
+            <Input
+              data-testid={names[i]}
+              inputMode="decimal"
+              value={draft?.part === k ? draft.text : pct(zone[k])}
+              onChange={(e) => setPart(k, e.target.value)}
+              onBlur={() => setDraft(null)}
+            />
           </Label>
         ))}
       </div>
+      {/* Saved unrounded: rounded values can add up to just over 100% and be refused. */}
+      {parts.map(([k], i) => (
+        <input key={k} type="hidden" name={names[i]} value={(zone[k] * 100).toFixed(4)} />
+      ))}
       {onReset ? (
         <button type="button" className="w-fit text-sm text-ocean underline" onClick={onReset}>
           {resetText}
@@ -179,10 +203,18 @@ function ZoneInputs({
   );
 }
 
+const CORNERS: { corner: Corner; at: string }[] = [
+  { corner: "nw", at: "left-0 top-0 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize" },
+  { corner: "ne", at: "right-0 top-0 translate-x-1/2 -translate-y-1/2 cursor-nesw-resize" },
+  { corner: "sw", at: "bottom-0 left-0 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize" },
+  { corner: "se", at: "bottom-0 right-0 translate-x-1/2 translate-y-1/2 cursor-nwse-resize" },
+];
+
 /** One side of the pouch: its photo (or a drawing) with the area to print in, which can be dragged and resized. */
 function PouchSide({
   side,
   zone: shown,
+  shape,
   onZone: setZone,
   boxText,
   note,
@@ -193,10 +225,12 @@ function PouchSide({
 }: {
   side: "Front" | "Back";
   zone: Zone;
+  shape: number | null;
   onZone: (z: Zone) => void;
   boxText: string;
   note: string;
-  ratio: string;
+  /** Width ÷ height of the pouch. */
+  ratio: number;
   photoUrl?: string | null;
   inputName: string;
   removeName: string;
@@ -207,26 +241,27 @@ function PouchSide({
   const face = useRef<HTMLDivElement>(null);
   const lower = side.toLowerCase();
 
-  function drag(e: React.PointerEvent, mode: "move" | "resize") {
-    const box = face.current?.getBoundingClientRect();
-    if (!box) return;
-    e.preventDefault();
-    const start = { px: e.clientX, py: e.clientY, ...shown };
-    const move = (ev: PointerEvent) => {
-      const dx = (ev.clientX - start.px) / box.width;
-      const dy = (ev.clientY - start.py) / box.height;
-      if (mode === "move") {
-        setZone({ ...start, x: clamp(start.x + dx, 0, 1 - start.w), y: clamp(start.y + dy, 0, 1 - start.h) });
-      } else {
-        setZone({ ...start, w: clamp(start.w + dx, 0.05, 1 - start.x), h: clamp(start.h + dy, 0.05, 1 - start.y) });
-      }
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+  // The drag in progress: where the pointer and the area were when it began.
+  const drag = useRef<{ pointer: number; px: number; py: number; zone: Zone; corner: Corner | null } | null>(null);
+
+  function startDrag(e: React.PointerEvent<HTMLElement>, corner: Corner | null) {
+    e.stopPropagation();
+    if (e.button !== 0 || drag.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { pointer: e.pointerId, px: e.clientX, py: e.clientY, zone: shown, corner };
+  }
+  function onDrag(e: React.PointerEvent) {
+    const d = drag.current;
+    const el = face.current;
+    if (!d || !el || d.pointer !== e.pointerId) return;
+    // Inside the border, which is what the area's percentages are measured from.
+    const dx = (e.clientX - d.px) / el.clientWidth;
+    const dy = (e.clientY - d.py) / el.clientHeight;
+    if (dx === 0 && dy === 0) return;
+    setZone(d.corner ? resizeZone(d.zone, d.corner, dx, dy, shape) : moveZone(d.zone, dx, dy));
+  }
+  function endDrag(e: React.PointerEvent) {
+    if (drag.current?.pointer === e.pointerId) drag.current = null;
   }
 
   return (
@@ -235,10 +270,11 @@ function PouchSide({
           ref={face}
           data-testid={`pouch-${lower}`}
           className={cn(
-            "relative w-full max-w-[260px] touch-none select-none",
+            "relative select-none",
             photo ? "bg-white" : "rounded-b-[18px] border-2 border-ink/25 bg-gradient-to-r from-[#f4f4f2] via-white to-[#e9e9e6]",
           )}
-          style={{ aspectRatio: ratio, maxHeight: 420 }}
+          // At most 260 wide and 420 tall, without changing the pouch's shape.
+          style={{ aspectRatio: ratio, width: `min(100%, 260px, ${420 * ratio}px)` }}
         >
           {photo ? (
             // Stretched to the pouch's size, exactly as partners see it under their label.
@@ -252,19 +288,27 @@ function PouchSide({
           )}
           <div
             data-testid={`${lower}-zone`}
-            onPointerDown={(e) => drag(e, "move")}
-            className="absolute flex cursor-move items-center justify-center rounded-[6px] border-2 border-dashed border-ocean bg-ocean/10 text-center text-xs text-ocean"
+            onPointerDown={(e) => startDrag(e, null)}
+            onPointerMove={onDrag}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+            onLostPointerCapture={endDrag}
+            className="absolute flex touch-none cursor-move items-center justify-center rounded-[6px] border-2 border-dashed border-ocean bg-ocean/10 text-center text-xs text-ocean"
             style={{ left: `${shown.x * 100}%`, top: `${shown.y * 100}%`, width: `${shown.w * 100}%`, height: `${shown.h * 100}%` }}
           >
-            {boxText}
-            <span
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                drag(e, "resize");
-              }}
-              className="absolute -bottom-1.5 -right-1.5 size-4 cursor-nwse-resize rounded-full border-2 border-white bg-ocean"
-              aria-hidden
-            />
+            <span className="overflow-hidden">{boxText}</span>
+            {CORNERS.map(({ corner, at }) => (
+              // The dot is small; the area around it that can be grabbed is bigger.
+              <span
+                key={corner}
+                data-testid={`${lower}-${corner}`}
+                onPointerDown={(e) => startDrag(e, corner)}
+                className={cn("absolute flex size-7 touch-none items-center justify-center", at)}
+                aria-hidden
+              >
+                <span className="size-3.5 rounded-full border-2 border-white bg-ocean" />
+              </span>
+            ))}
           </div>
         </div>
         <figcaption className="text-center text-xs text-ink/70">
