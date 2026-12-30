@@ -537,14 +537,13 @@ export async function deleteTerm(fd: FormData) {
 // ──────────────────────── Order in lists, shown or hidden ────────────────────────
 
 type Listed = "product" | "pouch" | "rule";
-const TAB_OF: Record<Listed, string> = { product: "products", pouch: "pouches", rule: "shipping" };
 const listedKind = (fd: FormData): Listed => {
   const k = str(fd, "kind");
   return k === "pouch" || k === "rule" ? k : "product";
 };
 
 /** Moves a product, pouch or shipping rule one place up or down, renumbering the list 1, 2, 3… */
-export async function moveItem(fd: FormData) {
+export async function moveItem(fd: FormData): Promise<string> {
   await requireRole("ADMIN");
   const kind = listedKind(fd);
   const id = str(fd, "id");
@@ -557,7 +556,7 @@ export async function moveItem(fd: FormData) {
         : (await db.shippingRule.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true } })).map((r) => r.id);
   const i = ids.indexOf(id);
   const j = up ? i - 1 : i + 1;
-  if (i < 0 || j < 0 || j >= ids.length) done(TAB_OF[kind], "Order unchanged");
+  if (i < 0 || j < 0 || j >= ids.length) return "Order unchanged";
   [ids[i], ids[j]] = [ids[j], ids[i]];
   await db.$transaction(
     ids.map((rowId, n) =>
@@ -568,11 +567,12 @@ export async function moveItem(fd: FormData) {
           : db.shippingRule.update({ where: { id: rowId }, data: { sortOrder: n + 1 } }),
     ),
   );
-  done(TAB_OF[kind], "Order saved");
+  refresh();
+  return "Order saved";
 }
 
 /** Shows or hides a product or pouch for partners, or switches a shipping rule on or off. */
-export async function setShown(fd: FormData) {
+export async function setShown(fd: FormData): Promise<string> {
   await requireRole("ADMIN");
   const kind = listedKind(fd);
   const id = str(fd, "id");
@@ -581,5 +581,6 @@ export async function setShown(fd: FormData) {
   else if (kind === "pouch") await db.pouch.update({ where: { id }, data: { active } });
   else await db.shippingRule.update({ where: { id }, data: { active } });
   const what = kind === "rule" ? "Shipping rule" : kind === "pouch" ? "Pouch" : "Product";
-  done(TAB_OF[kind], kind === "rule" ? `${what} switched ${active ? "on" : "off"}` : `${what} ${active ? "shown to" : "hidden from"} partners`);
+  refresh();
+  return kind === "rule" ? `${what} switched ${active ? "on" : "off"}` : `${what} ${active ? "shown to" : "hidden from"} partners`;
 }

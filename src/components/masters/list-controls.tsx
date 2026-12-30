@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { moveItem, setShown } from "@/app/admin/masters/actions";
+import { InPlaceForm } from "@/components/admin/in-place-form";
 import { cn } from "@/lib/cn";
 
 type Kind = "product" | "pouch" | "rule";
@@ -9,22 +10,22 @@ export function MoveButtons({ kind, id, first, last, label }: { kind: Kind; id: 
   const btn = "grid size-7 place-items-center rounded-full text-ocean hover:bg-mint disabled:opacity-25 disabled:hover:bg-transparent";
   return (
     <span className="inline-flex flex-col">
-      <form action={moveItem}>
+      <InPlaceForm action={moveItem}>
         <input type="hidden" name="kind" value={kind} />
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="dir" value="up" />
         <button type="submit" disabled={first} aria-label={`Move ${label} up`} title="Move up" className={btn}>
           <ArrowUp className="size-4" aria-hidden />
         </button>
-      </form>
-      <form action={moveItem}>
+      </InPlaceForm>
+      <InPlaceForm action={moveItem}>
         <input type="hidden" name="kind" value={kind} />
         <input type="hidden" name="id" value={id} />
         <input type="hidden" name="dir" value="down" />
         <button type="submit" disabled={last} aria-label={`Move ${label} down`} title="Move down" className={btn}>
           <ArrowDown className="size-4" aria-hidden />
         </button>
-      </form>
+      </InPlaceForm>
     </span>
   );
 }
@@ -32,7 +33,7 @@ export function MoveButtons({ kind, id, first, last, label }: { kind: Kind; id: 
 /** A switch that shows or hides a row (submits straight away). */
 export function ShownSwitch({ kind, id, on, label, onText = "Shown to partners", offText = "Hidden" }: { kind: Kind; id: string; on: boolean; label: string; onText?: string; offText?: string }) {
   return (
-    <form action={setShown}>
+    <InPlaceForm action={setShown}>
       <input type="hidden" name="kind" value={kind} />
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="active" value={String(!on)} />
@@ -42,6 +43,6 @@ export function ShownSwitch({ kind, id, on, label, onText = "Shown to partners",
         </span>
         {on ? onText : offText}
       </button>
-    </form>
+    </InPlaceForm>
   );
 }
