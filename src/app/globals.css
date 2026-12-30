@@ -114,6 +114,16 @@
     color: inherit;
   }
 
+  /* The hand cursor on everything clickable: Tailwind 4 leaves buttons with the arrow. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  select:not(:disabled),
+  input:is([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="submit"]):not(:disabled),
+  label:has(input:is([type="checkbox"], [type="radio"], [type="file"]):not(:disabled)) {
+    cursor: pointer;
+  }
+
   :focus-visible {
     outline: none;
     box-shadow: var(--shadow-focus);

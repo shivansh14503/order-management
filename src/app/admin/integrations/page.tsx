@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Mail, MessageCircle, ReceiptIndianRupee } from "lucide-react";
 import Link from "next/link";
+import { InPlaceForm } from "@/components/admin/in-place-form";
 import { TemplateBody } from "@/components/integrations/template-body";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { SidePanel } from "@/components/ui/side-panel";
@@ -240,13 +241,13 @@ async function Templates({ editId }: { editId: string | null }) {
                   <Td key={c.label} className="text-center">
                     {t ? (
                       <span className="inline-flex items-center gap-3">
-                        <form action={toggleTemplate}>
+                        <InPlaceForm action={toggleTemplate}>
                           <input type="hidden" name="id" value={t.id} />
                           <input type="hidden" name="enabled" value={String(!t.enabled)} />
                           <button type="submit" role="switch" aria-checked={t.enabled} aria-label={`${title(t)}: ${t.enabled ? "on" : "off"}`} className={cn("relative inline-block h-6 w-11 rounded-full transition-colors", t.enabled ? "bg-leaf" : "bg-ink/20")}>
                             <span className={cn("absolute top-0.5 size-5 rounded-full bg-white shadow transition-all", t.enabled ? "left-[22px]" : "left-0.5")} />
                           </button>
-                        </form>
+                        </InPlaceForm>
                         <Link href={`/admin/integrations?tab=templates&edit=${t.id}`} scroll={false} className="text-sm text-ocean" aria-label={`Edit ${title(t)}`}>
                           Edit
                         </Link>
