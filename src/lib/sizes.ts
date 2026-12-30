@@ -36,8 +36,12 @@ export function displayName(code: string): string {
  * little below the zip. All values are fractions of the pouch face.
  */
 export function defaultZone(pouch: { widthIn: number; heightIn: number }, label: { widthIn: number; heightIn: number }) {
-  const w = Math.min(0.96, label.widthIn / pouch.widthIn);
-  const h = Math.min(0.8, label.heightIn / pouch.heightIn);
+  const realW = label.widthIn / pouch.widthIn;
+  const realH = label.heightIn / pouch.heightIn;
+  // A label too big for the pouch is scaled down as a whole, so it keeps its shape.
+  const scale = Math.min(1, 0.96 / realW, 0.8 / realH);
+  const w = realW * scale;
+  const h = realH * scale;
   const x = (1 - w) / 2;
   const y = Math.max(0, Math.min(1 - h - 0.04, Math.max(0.15, (1 - h) / 2 + 0.05)));
   const r = (n: number) => Math.round(n * 1000) / 1000;
