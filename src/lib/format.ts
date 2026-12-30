@@ -19,3 +19,12 @@ export function formatPaise(paise: number, opts: { symbol?: "₹" | "Rs. " } = {
 export function formatCount(n: number): string {
   return new Intl.NumberFormat("en-IN").format(n);
 }
+
+const inrWhole = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 });
+
+/** Whole rupees for summaries and lists: 74641875 -> "₹7,46,419". Order pages and rates keep paise. */
+export function formatRupees(paise: number): string {
+  if (!Number.isInteger(paise)) throw new Error(`Paise must be an integer, got ${paise}`);
+  const sign = paise < 0 ? "-" : "";
+  return `${sign}₹${inrWhole.format(Math.round(Math.abs(paise) / 100))}`;
+}

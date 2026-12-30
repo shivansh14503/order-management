@@ -1,53 +1,33 @@
 import type { Metadata } from "next";
-import { BulkOrderForm } from "@/components/orders/bulk-order-form";
-import { OrderWizard } from "@/components/orders/order-wizard";
-import { getCurrentUser } from "@/lib/auth";
-import { getCatalog } from "@/lib/catalog";
+import { NewOrder } from "@/components/orders/new-order";
+import { ButtonLink } from "@/components/ui/button";
+import { LeafCard } from "@/components/ui/leaf-card";
+import { requirePartner } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getSettings } from "@/lib/settings";
+import { lacksFssai } from "@/lib/onboarding";
+import { getPartnerSetup } from "@/lib/partner-setup";
 
 export const metadata: Metadata = { title: "New Order" };
 
 export default async function NewOrderPage() {
-  const user = (await getCurrentUser())!;
-  const customerId = user.customer!.id;
-  const [catalog, customer, defaultTerm, settings] = await Promise.all([
-    getCatalog({ customerId }),
-    db.customer.findUniqueOrThrow({
-      where: { id: customerId },
-      include: { brands: { orderBy: { name: "asc" } }, addresses: { orderBy: { createdAt: "asc" } }, paymentTerm: true },
-    }),
-    db.paymentTerm.findFirst({ where: { isDefault: true } }),
-    getSettings(),
+  const { customer } = await requirePartner();
+  const [fssai, setup] = await Promise.all([
+    db.customer.findUniqueOrThrow({ where: { id: customer.id }, select: { hasFssai: true, fssaiNumber: true } }),
+    getPartnerSetup(),
   ]);
-
-  const termName = (customer.paymentTerm ?? defaultTerm)?.name ?? "As agreed with SnoBite";
-
-  if (customer.type === "BULK") {
-    return (
-      <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-10 lg:px-10">
-        <h1 className="text-[36px] text-leaf">New Bulk Order</h1>
-        <BulkOrderForm
-          products={catalog.products.flatMap((p) => (p.bulkRatePerKgPaise != null ? [{ ...p, bulkRatePerKgPaise: p.bulkRatePerKgPaise }] : []))}
-          addresses={customer.addresses}
-          rule={{ minKg: Number(settings.bulkMinKg) || 1, stepKg: Number(settings.bulkStepKg) || 1 }}
-          termName={termName}
-          orderTerms="Orders can't be cancelled once confirmed. We start packing once the advance in your payment term is received. GST is added on the invoice."
-        />
-      </div>
-    );
-  }
-
+  const closed = lacksFssai(fssai) && setup.noFssai === "block";
   return (
-    <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-6 py-10 lg:px-10">
-      <h1 className="text-[36px] text-leaf">Create Your Order</h1>
-      <OrderWizard
-        catalog={catalog}
-        brands={customer.brands.map((b) => b.name)}
-        addresses={customer.addresses}
-        termName={termName}
-        orderTerms={settings.orderTerms}
-      />
+    <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-[15px] py-10 md:px-[50px]">
+      <h1 className="text-[27px] text-leaf">{customer.type === "BULK" ? "New Bulk Order" : "Create Your Order"}</h1>
+      {closed ? (
+        <LeafCard tone="pineapple" className="flex flex-col items-start gap-3">
+          <h2 className="text-[21px] text-ocean">Add your FSSAI number first</h2>
+          <p className="text-[15px]">It has to be printed on every pouch, so ordering opens as soon as you add it.</p>
+          <ButtonLink href="/portal/profile#fssai">Add the number</ButtonLink>
+        </LeafCard>
+      ) : (
+        <NewOrder customerId={customer.id} />
+      )}
     </div>
   );
 }

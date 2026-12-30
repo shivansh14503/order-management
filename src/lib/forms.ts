@@ -29,7 +29,7 @@ export function dateIST(fd: FormData, key: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** Redirect back to `path` with a message the page shows as a banner. */
+/** Redirect (which scrolls to the top) back to `path` with a message the page shows as a banner. */
 export function back(path: string, msg: { ok?: string; error?: string }): never {
   const url = new URL(path, "http://x");
   if (msg.ok) url.searchParams.set("ok", msg.ok);

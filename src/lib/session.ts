@@ -6,6 +6,8 @@ import type { Role } from "@/lib/roles";
 export type SessionData = {
   userId?: string;
   role?: Role;
+  /** A sign-up waiting for its email code (PartnerSignUp.id). */
+  signUpId?: string;
 };
 
 export const SESSION_COOKIE = "snobite_portal_session";

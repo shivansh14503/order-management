@@ -46,6 +46,13 @@ describe("payment gates", () => {
     expect(productionBlocker(credit)).toBeNull();
     expect(productionBlocker({ ...credit, creditLimitPaise: 1500, otherOutstandingPaise: 400 })).toBeNull();
     expect(productionBlocker({ ...credit, creditLimitPaise: 1500, otherOutstandingPaise: 600 })).toMatch(/credit limit/);
+  });
+
+  it("holds production for a missing FSSAI number, next to any payment reason", () => {
+    const credit = { termType: "CREDIT" as const, advancePct: 0, totalPaise: 1000, paidPaise: 0 };
+    expect(productionBlocker({ ...credit, fssaiHold: true })).toMatch(/FSSAI/);
+    expect(productionBlocker({ termType: "ADVANCE", advancePct: 100, totalPaise: 1000, paidPaise: 0, fssaiHold: true })).toMatch(/FSSAI.*Advance/);
+    expect(productionBlocker({ ...credit, fssaiHold: false })).toBeNull();
     expect(dispatchBlocker(credit)).toBeNull();
   });
 });

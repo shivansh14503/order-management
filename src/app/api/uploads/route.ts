@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { MAX_UPLOAD_BYTES, saveFile, sniff } from "@/lib/storage";
 
-/** Upload an artwork file. Returns a temporary key that an order or new version can claim. */
+/** Upload an artwork file or a partner's document. Returns a temporary key that an order or a document can claim. */
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "Please log in again" }, { status: 401 });

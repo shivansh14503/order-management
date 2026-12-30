@@ -84,6 +84,8 @@ export async function sendWhatsapp(msg: {
   text: string;
   templateName?: string | null;
   vars?: Record<string, string>;
+  /** The template's variables in order. Left out: the order set in Integrations. */
+  params?: string[];
 }): Promise<Result> {
   const cfg = await load("WHATSAPP");
   if (!cfg?.enabled) return { status: "SKIPPED", error: "WhatsApp is switched off" };
@@ -106,8 +108,7 @@ export async function sendWhatsapp(msg: {
           components: [
             {
               type: "body",
-              parameters: (cfg.settings.paramOrder || "order_number")
-                .split(",")
+              parameters: (msg.params ?? (cfg.settings.paramOrder || "order_number").split(","))
                 .map((k) => ({ type: "text", text: msg.vars?.[k.trim()] ?? "" })),
             },
           ],
@@ -119,4 +120,10 @@ export async function sendWhatsapp(msg: {
   } catch (e) {
     return { status: "FAILED", error: (e as Error).message.slice(0, 300) };
   }
+}
+
+/** Whether the portal can send email at all right now. */
+export async function emailIsOn(): Promise<boolean> {
+  const row = await db.integration.findUnique({ where: { kind: "EMAIL" }, select: { enabled: true } });
+  return row?.enabled === true;
 }

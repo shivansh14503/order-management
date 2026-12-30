@@ -6,7 +6,10 @@ import { db } from "@/lib/db";
 import { formatPaise } from "@/lib/format";
 import { back, dateIST, optStr, paise, str } from "@/lib/forms";
 import { notifyOrder } from "@/lib/notify";
+import { lacksFssai } from "@/lib/onboarding";
+import { getPartnerSetup } from "@/lib/partner-setup";
 import { logStatus, outstandingPaise, paidPaise, syncArtworkStatus } from "@/lib/orders";
+import { removeFile } from "@/lib/storage";
 import { canCancel, dispatchBlocker, MANUAL_NEXT, productionBlocker, STATUS_LABEL, type Status } from "@/lib/workflow";
 
 const path = (id: string) => `/admin/orders/${id}`;
@@ -61,11 +64,39 @@ async function gateFacts(orderId: string) {
     paidPaise: paid,
     creditLimitPaise: order.customer.creditLimitPaise,
     otherOutstandingPaise: order.termType === "CREDIT" ? await outstandingPaise(order.customerId, orderId) : 0,
+    fssaiHold: lacksFssai(order.customer) && (await getPartnerSetup()).noFssai === "hold",
   };
   return { order, facts };
 }
 
 /** Move an order one step on: production, packed, delivered. Dispatch has its own form. */
+/** Approves the latest version of every label on the order that is waiting for review, in one go. */
+export async function approveAllArtwork(fd: FormData) {
+  const user = await requireRole("ADMIN", "STAFF");
+  const orderId = str(fd, "orderId");
+  const items = await db.orderItem.findMany({
+    where: { orderId },
+    include: { artworks: { orderBy: { version: "desc" }, take: 1 } },
+  });
+  const pending = items.flatMap((i) => (i.artworks[0]?.status === "PENDING" ? [{ item: i, art: i.artworks[0] }] : []));
+  if (!pending.length) back(path(orderId), { error: "No labels are waiting for review" });
+
+  const actor = { id: user.id, name: user.name };
+  const { to } = await db.$transaction(async (tx) => {
+    let result: { from: Status; to: Status } | null = null;
+    for (const { item, art } of pending) {
+      await tx.artwork.update({ where: { id: art.id }, data: { status: "APPROVED" } });
+      await tx.artworkReview.create({ data: { artworkId: art.id, reviewerId: user.id, reviewerName: user.name, decision: "APPROVED", comment: null } });
+      result = await syncArtworkStatus(tx, orderId, actor, `${item.productName} ${item.pouchCode} v${art.version} approved`);
+    }
+    return result!;
+  });
+
+  if (to === "APPROVED") await notifyOrder("artwork.approved", orderId);
+  refresh(orderId);
+  back(path(orderId), { ok: `${pending.length} label${pending.length === 1 ? "" : "s"} approved` });
+}
+
 export async function advanceStatus(fd: FormData) {
   const user = await requireRole("ADMIN", "STAFF");
   const orderId = str(fd, "orderId");
@@ -117,7 +148,7 @@ export async function recordPayment(fd: FormData) {
   const orderId = str(fd, "orderId");
   const amount = paise(fd, "amount");
   const receivedAt = dateIST(fd, "receivedAt");
-  const method = str(fd, "method") || "Bank transfer";
+  const method = str(fd, "method") || "Not stated";
   if (!amount || amount <= 0) back(path(orderId), { error: "Enter the amount received in rupees" });
   if (!receivedAt) back(path(orderId), { error: "Enter the date it was received" });
   await db.payment.create({
@@ -141,4 +172,16 @@ export async function cancelOrder(fd: FormData) {
   });
   refresh(orderId);
   back(path(orderId), { ok: "Order cancelled" });
+}
+
+/** Removes a test order and its files. Real orders can only be cancelled. */
+export async function deleteTestOrder(fd: FormData) {
+  await requireRole("ADMIN", "STAFF");
+  const id = str(fd, "orderId");
+  const order = await db.order.findFirst({ where: { id, isTest: true }, include: { items: { include: { artworks: { select: { fileKey: true } } } } } });
+  if (!order) back("/admin/testing", { error: "That test order no longer exists" });
+  await db.order.delete({ where: { id: order.id } });
+  await Promise.all(order.items.flatMap((i) => i.artworks).map((a) => removeFile(a.fileKey)));
+  revalidatePath("/admin/testing");
+  back("/admin/testing", { ok: `${order.number} deleted` });
 }

@@ -17,7 +17,7 @@ export function PortalNav({ items }: { items: { href: string; label: string }[] 
             aria-current={active ? "page" : undefined}
             className={cn(
               "whitespace-nowrap border-b-2 pb-1 text-[17px] no-underline",
-              active ? "border-ocean text-ocean" : "border-transparent text-ink/75 hover:text-ocean",
+              active ? "border-ocean font-bold text-ocean" : "border-transparent text-ink/75 hover:text-ocean",
             )}
           >
             {item.label}

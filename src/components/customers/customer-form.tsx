@@ -8,6 +8,8 @@ type Values = {
   phone?: string | null;
   whatsappOptIn?: boolean;
   gstin?: string | null;
+  pan?: string | null;
+  fssaiNumber?: string | null;
   type?: string;
   paymentTermId?: string | null;
   creditLimitPaise?: number | null;
@@ -25,7 +27,13 @@ export function CustomerFields({ terms, v = {} }: { terms: Term[]; v?: Values })
         <Input name="contactName" defaultValue={v.contactName ?? ""} />
       </Label>
       <Label text="GSTIN">
-        <Input name="gstin" defaultValue={v.gstin ?? ""} className="uppercase" />
+        <Input name="gstin" defaultValue={v.gstin ?? ""} pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][0-9A-Za-z][Zz][0-9A-Za-z]" title="15 characters, like 06ABCDE1234F1Z5" className="uppercase" />
+      </Label>
+      <Label text="PAN">
+        <Input name="pan" defaultValue={v.pan ?? ""} pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" title="10 characters, like ABCDE1234F" className="uppercase" />
+      </Label>
+      <Label text="FSSAI number">
+        <Input name="fssaiNumber" defaultValue={v.fssaiNumber ?? ""} inputMode="numeric" pattern="[0-9]{14}" title="14 digits" />
       </Label>
       <Label text="Email for alerts">
         <Input name="email" type="email" defaultValue={v.email ?? ""} />
@@ -54,7 +62,7 @@ export function CustomerFields({ terms, v = {} }: { terms: Term[]; v?: Values })
         </Select>
       </Label>
       <Label text="Credit limit (₹, credit terms only)">
-        <Input name="creditLimit" inputMode="decimal" defaultValue={v.creditLimitPaise != null ? String(v.creditLimitPaise / 100) : ""} />
+        <Input name="creditLimit" inputMode="decimal" pattern="[0-9,]+([.][0-9]{1,2})?" title="An amount in rupees" defaultValue={v.creditLimitPaise != null ? String(v.creditLimitPaise / 100) : ""} />
       </Label>
       <Label text="Internal notes" className="sm:col-span-2 lg:col-span-3">
         <Textarea name="notes" defaultValue={v.notes ?? ""} />
