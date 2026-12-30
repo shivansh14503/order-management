@@ -35,7 +35,7 @@ function num(fd: FormData, key: string): number | null {
   return n > 0 ? n : null;
 }
 
-const unitOf = (fd: FormData): SizeUnit => (str(fd, "unit") === "CM" ? "CM" : "IN");
+const unitOf = (fd: FormData, key = "unit"): SizeUnit => (str(fd, key) === "CM" ? "CM" : "IN");
 
 // ───────────────────────────── Rates ─────────────────────────────
 
@@ -62,7 +62,7 @@ export async function addRate(fd: FormData) {
       await db.pouchRate.create({ data: { ...base, pouchId: id, ratePaise: amount } });
       break;
     case "label":
-      await db.labelRate.create({ data: { ...base, labelSpecId: id, ratePaise: amount } });
+      await db.labelRate.create({ data: { ...base, pouchId: id, ratePaise: amount } });
       break;
     case "shipping":
       await db.shippingRate.create({ data: { ...base, pouchId: id, ratePaise: amount } });
@@ -294,10 +294,12 @@ export async function savePouch(fd: FormData) {
   if (!width || !height) back(here, { error: "Enter the pouch width and height as numbers above 0" });
   const code = str(fd, "code") || defaultSizeName(width, height, unit);
   if (code.length > 40) back(here, { error: "Keep the pouch name under 40 characters" });
-  const labelSpecId = str(fd, "labelSpecId");
-  if (!labelSpecId || !(await db.labelSpec.findUnique({ where: { id: labelSpecId } }))) {
-    back(here, { error: "Choose the label size that goes on this pouch. Add one under Labels first if the list is empty." });
-  }
+  const labelUnit = unitOf(fd, "labelUnit");
+  const labelWidth = num(fd, "labelWidth");
+  const labelHeight = num(fd, "labelHeight");
+  if (!labelWidth || !labelHeight) back(here, { error: "Enter the label width and height as numbers above 0" });
+  const labelCode = str(fd, "labelCode") || defaultSizeName(labelWidth, labelHeight, labelUnit);
+  if (labelCode.length > 40) back(here, { error: "Keep the label name under 40 characters" });
   const minQty = int(fd, "minQty");
   const qtyStep = int(fd, "qtyStep");
   if (!minQty || !qtyStep) back(here, { error: "Minimum quantity and step must be whole numbers above 0" });
@@ -319,7 +321,10 @@ export async function savePouch(fd: FormData) {
     unit,
     widthIn: toInches(width, unit),
     heightIn: toInches(height, unit),
-    labelSpecId,
+    labelCode,
+    labelUnit,
+    labelWidthIn: toInches(labelWidth, labelUnit),
+    labelHeightIn: toInches(labelHeight, labelUnit),
     minQty,
     qtyStep,
     zoneX: x,
@@ -339,9 +344,11 @@ export async function savePouch(fd: FormData) {
       await db.pouch.update({ where: { id }, data });
     } else {
       const pouchRate = paise(fd, "pouchRate");
+      const labelRate = paise(fd, "labelRate");
       const shippingRate = paise(fd, "shippingRate");
       const from = dateIST(fd, "effectiveFrom");
       if (pouchRate == null || pouchRate <= 0) back(here, { error: "Enter the pouch rate in rupees, like 5 or 3.50" });
+      if (labelRate == null || labelRate <= 0) back(here, { error: "Enter the label rate in rupees, like 5 or 3.50" });
       if (shippingRate == null) back(here, { error: "Enter the shipping rate per pouch in rupees (0 if shipping is free)" });
       if (!from) back(here, { error: "Pick the date the rates start" });
       const last = await db.pouch.aggregate({ _max: { sortOrder: true } });
@@ -351,6 +358,7 @@ export async function savePouch(fd: FormData) {
           ...data,
           sortOrder: int(fd, "sortOrder") ?? (last._max.sortOrder ?? 0) + 1,
           rates: { create: { ...base, ratePaise: pouchRate } },
+          labelRates: { create: { ...base, ratePaise: labelRate } },
           shippingRates: { create: { ...base, ratePaise: shippingRate } },
         },
       });
@@ -389,47 +397,6 @@ export async function deletePouch(fd: FormData) {
   }
   await db.pouch.delete({ where: { id } });
   done("pouches", `Pouch ${pouch.code} deleted`);
-}
-
-// ───────────────────────────── Labels ─────────────────────────────
-
-export async function saveLabel(fd: FormData) {
-  const user = await requireRole("ADMIN");
-  const id = str(fd, "id");
-  const unit = unitOf(fd);
-  const width = num(fd, "width");
-  const height = num(fd, "height");
-  if (!width || !height) back(tabPath("labels"), { error: "Enter the label width and height as numbers above 0" });
-  const code = str(fd, "code") || defaultSizeName(width, height, unit);
-  const data = { code, unit, widthIn: toInches(width, unit), heightIn: toInches(height, unit) };
-  try {
-    if (id) {
-      await db.labelSpec.update({ where: { id }, data });
-    } else {
-      const rate = paise(fd, "rate");
-      const from = dateIST(fd, "effectiveFrom");
-      if (rate == null || rate <= 0 || !from) back(tabPath("labels"), { error: "New labels need a rate per label and a start date" });
-      await db.labelSpec.create({ data: { ...data, rates: { create: { ratePaise: rate, effectiveFrom: from, createdById: user.id } } } });
-    }
-  } catch (e) {
-    if (isUnique(e)) back(tabPath("labels"), { error: `A label called ${code} already exists. Give this one a different name.` });
-    throw e;
-  }
-  done("labels", id ? `Label ${code} saved` : `Label ${code} added. Choose it on a pouch to use it.`);
-}
-
-export async function deleteLabel(fd: FormData) {
-  await requireRole("ADMIN");
-  const id = str(fd, "id");
-  const label = await db.labelSpec.findUnique({ where: { id }, include: { pouches: { select: { code: true } } } });
-  if (!label) back(tabPath("labels"), { error: "That label no longer exists" });
-  if (label.pouches.length) {
-    back(tabPath("labels"), {
-      error: `Label ${label.code} is used on pouch ${label.pouches.map((p) => p.code).join(", ")}. Give ${label.pouches.length === 1 ? "that pouch" : "those pouches"} another label first.`,
-    });
-  }
-  await db.labelSpec.delete({ where: { id } });
-  done("labels", `Label ${label.code} deleted`);
 }
 
 // ───────────────────────────── Shipping ─────────────────────────────

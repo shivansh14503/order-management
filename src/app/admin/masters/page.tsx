@@ -17,16 +17,14 @@ import { formatPaise } from "@/lib/format";
 import { PhotoInput } from "@/components/masters/photo-input";
 import { ProductPhoto } from "@/components/orders/product-photo";
 import { pouchImageSrc, productImageSrc } from "@/lib/product-image";
-import { displayName, fromInches, sizeText } from "@/lib/sizes";
+import { displayName, sizeText } from "@/lib/sizes";
 import { StatePicker } from "@/components/masters/state-picker";
 import { MoveButtons, ShownSwitch } from "@/components/masters/list-controls";
 import {
-  deleteLabel,
   deleteShippingRule,
   deleteTerm,
   deleteZone,
   saveFills,
-  saveLabel,
   saveProduct,
   saveShippingRule,
   saveTerm,
@@ -38,7 +36,6 @@ export const metadata: Metadata = { title: "Masters" };
 const TABS = [
   { key: "products", label: "Products" },
   { key: "pouches", label: "Pouches" },
-  { key: "labels", label: "Labels" },
   { key: "shipping", label: "Shipping" },
   { key: "fills", label: "Fill weights" },
   { key: "terms", label: "Payment terms" },
@@ -49,7 +46,6 @@ const TABS = [
 const ADD_ACTION: Record<string, { label: string; href: string }> = {
   products: { label: "Add a product", href: "/admin/masters?tab=products#add" },
   pouches: { label: "Add a pouch", href: "/admin/masters/pouches/new" },
-  labels: { label: "Add a label size", href: "/admin/masters?tab=labels#add" },
   shipping: { label: "Add a rule", href: "/admin/masters?tab=shipping#add" },
   terms: { label: "Add a payment term", href: "/admin/masters?tab=terms#add" },
 };
@@ -57,7 +53,7 @@ const ADD_ACTION: Record<string, { label: string; href: string }> = {
 export default async function MastersPage({ searchParams }: PageProps<"/admin/masters">) {
   await requirePageRole("ADMIN");
   const sp = await searchParams;
-  const tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as string) : sp.tab === "packs" ? "pouches" : "products";
+  const tab = TABS.some((t) => t.key === sp.tab) ? (sp.tab as string) : sp.tab === "packs" || sp.tab === "labels" ? "pouches" : "products";
 
   return (
     <div className="flex flex-col gap-6">
@@ -76,7 +72,6 @@ export default async function MastersPage({ searchParams }: PageProps<"/admin/ma
       <Gaps />
       {tab === "products" ? <ProductsTab /> : null}
       {tab === "pouches" ? <PouchesTab /> : null}
-      {tab === "labels" ? <LabelsTab /> : null}
       {tab === "shipping" ? <ShippingTab /> : null}
       {tab === "fills" ? <FillsTab /> : null}
       {tab === "terms" ? <TermsTab /> : null}
@@ -227,14 +222,14 @@ async function ProductsTab() {
 async function PouchesTab() {
   const pouches = await db.pouch.findMany({
     orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
-    include: { rates: true, shippingRates: true, labelSpec: true, _count: { select: { fills: true } } },
+    include: { rates: true, labelRates: true, _count: { select: { fills: true } } },
   });
   return (
     <LeafCard tone="white">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <CardTitle>Pouches</CardTitle>
-          <p className="mt-1 text-sm text-ink/70">Any size you sell. Each pouch has one label size, chosen by you. All rates are per pouch.</p>
+          <p className="mt-1 text-sm text-ink/70">Any size you sell, each with its own label. All rates are per pouch.</p>
         </div>
       </div>
       <Table className="mt-4">
@@ -245,7 +240,7 @@ async function PouchesTab() {
             </Th>
             <Th>Pouch</Th>
             <Th>Pouch rate</Th>
-            <Th>Label</Th>
+            <Th>Label and rate</Th>
             <Th>Ordering</Th>
             <Th>Fruits</Th>
             <Th>Partners</Th>
@@ -273,8 +268,9 @@ async function PouchesTab() {
                 <RateEditor kind="pouch" id={p.id} tab="pouches" label={`${p.code} pouch`} rows={p.rates.map((r) => ({ id: r.id, amount: r.ratePaise, effectiveFrom: r.effectiveFrom }))} />
               </Td>
               <Td>
-                {displayName(p.labelSpec.code)}
-                <span className="block text-xs text-ink/60">{sizeText(p.labelSpec.widthIn, p.labelSpec.heightIn, p.labelSpec.unit)}</span>
+                {displayName(p.labelCode)}
+                <span className="mb-1 block text-xs text-ink/60">{sizeText(p.labelWidthIn, p.labelHeightIn, p.labelUnit)}</span>
+                <RateEditor kind="label" id={p.id} tab="pouches" label={`${p.code} label`} rows={p.labelRates.map((r) => ({ id: r.id, amount: r.ratePaise, effectiveFrom: r.effectiveFrom }))} />
               </Td>
               <Td>
                 Min {p.minQty.toLocaleString("en-IN")}
@@ -295,100 +291,8 @@ async function PouchesTab() {
           ))}
         </tbody>
       </Table>
-      {pouches.length === 0 ? <p className="mt-4 text-sm">No pouches yet. Add a label size first, then your first pouch.</p> : null}
+      {pouches.length === 0 ? <p className="mt-4 text-sm">No pouches yet. Add your first one.</p> : null}
     </LeafCard>
-  );
-}
-
-async function LabelsTab() {
-  const labels = await db.labelSpec.findMany({ orderBy: { code: "asc" }, include: { rates: true, pouches: { select: { code: true } } } });
-  return (
-    <>
-      <LeafCard tone="white">
-        <CardTitle>Label sizes</CardTitle>
-        <p className="mt-1 text-sm text-ink/70">
-          The printed label that carries the partner&apos;s brand. The rate is per label. Which label goes on which pouch is set on the pouch.
-        </p>
-        <Table className="mt-4">
-          <thead>
-            <tr>
-              <Th>Label</Th>
-              <Th>Rate per label</Th>
-              <Th>Used on</Th>
-              <Th>Details</Th>
-            </tr>
-          </thead>
-          <tbody>
-            {labels.map((l) => (
-              <tr key={l.id}>
-                <Td>
-                  <span className="font-display text-lg text-ocean">{displayName(l.code)}</span>
-                  <span className="block text-xs text-ink/60">{sizeText(l.widthIn, l.heightIn, l.unit)}</span>
-                </Td>
-                <Td>
-                  <RateEditor kind="label" id={l.id} tab="labels" label={`${l.code} label`} rows={l.rates.map((r) => ({ id: r.id, amount: r.ratePaise, effectiveFrom: r.effectiveFrom }))} />
-                </Td>
-                <Td>{l.pouches.length ? l.pouches.map((p) => `Pouch ${displayName(p.code)}`).join(", ") : <span className="text-ink/60">No pouch yet</span>}</Td>
-                <Td>
-                  <div className="flex flex-wrap items-end gap-2">
-                    <form action={saveLabel} className="flex flex-wrap items-end gap-2">
-                      <input type="hidden" name="id" value={l.id} />
-                      <Label text="Name">
-                        <Input name="code" defaultValue={l.code} className="w-28" aria-label={`${l.code} name`} />
-                      </Label>
-                      <Label text="Width">
-                        <Input name="width" defaultValue={String(fromInches(l.widthIn, l.unit))} className="w-20" aria-label={`${l.code} width`} required />
-                      </Label>
-                      <Label text="Height">
-                        <Input name="height" defaultValue={String(fromInches(l.heightIn, l.unit))} className="w-20" aria-label={`${l.code} height`} required />
-                      </Label>
-                      <Label text="In">
-                        <Select name="unit" defaultValue={l.unit} aria-label={`${l.code} unit`}>
-                          <option value="IN">in</option>
-                          <option value="CM">cm</option>
-                        </Select>
-                      </Label>
-                      <Button type="submit" size="sm" variant="outline">
-                        Save
-                      </Button>
-                    </form>
-                    <DeleteButton action={deleteLabel} id={l.id} label={`Delete label ${l.code}`} />
-                  </div>
-                </Td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
-      </LeafCard>
-
-      <LeafCard tone="mint" id="add" className="scroll-mt-6">
-        <CardTitle>Add a label size</CardTitle>
-        <form action={saveLabel} className="mt-4 flex flex-wrap items-end gap-3">
-          <Label text="Width">
-            <Input name="width" inputMode="decimal" className="w-24" required />
-          </Label>
-          <Label text="Height">
-            <Input name="height" inputMode="decimal" className="w-24" required />
-          </Label>
-          <Label text="Measured in">
-            <Select name="unit" defaultValue="IN">
-              <option value="IN">Inches</option>
-              <option value="CM">Centimetres</option>
-            </Select>
-          </Label>
-          <Label text="Name (optional)">
-            <Input name="code" className="w-32" placeholder="uses the size" />
-          </Label>
-          <Label text="Rate per label (₹)">
-            <Input name="rate" inputMode="decimal" className="w-28" required />
-          </Label>
-          <Label text="Rate starts">
-            <DateInput name="effectiveFrom" defaultValue={todayIST()} required />
-          </Label>
-          <Button type="submit">Add label</Button>
-        </form>
-      </LeafCard>
-    </>
   );
 }
 

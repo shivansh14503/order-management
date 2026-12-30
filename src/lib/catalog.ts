@@ -93,7 +93,7 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
     db.pouch.findMany({
       where: activeOnly,
       orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
-      include: { rates: true, shippingRates: true, labelSpec: { include: { rates: true } } },
+      include: { rates: true, shippingRates: true, labelRates: true },
     }),
     opts.customerId
       ? db.customerProductRate.findMany({ where: { customerId: opts.customerId } })
@@ -109,16 +109,16 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
     size: sizeText(p.widthIn, p.heightIn, p.unit),
     widthIn: p.widthIn,
     heightIn: p.heightIn,
-    labelCode: p.labelSpec.code,
-    labelWidthIn: p.labelSpec.widthIn,
-    labelHeightIn: p.labelSpec.heightIn,
+    labelCode: p.labelCode,
+    labelWidthIn: p.labelWidthIn,
+    labelHeightIn: p.labelHeightIn,
     zone: { x: p.zoneX, y: p.zoneY, w: p.zoneW, h: p.zoneH },
     imageUrl: pouchImageSrc(p),
     back: { zone: { x: p.backZoneX, y: p.backZoneY, w: p.backZoneW, h: p.backZoneH }, imageUrl: pouchBackImageSrc(p) },
     minQty: p.minQty,
     qtyStep: p.qtyStep,
     pouchRatePaise: rateAt(p.rates, at)?.ratePaise ?? null,
-    labelRatePaise: rateAt(p.labelSpec.rates, at)?.ratePaise ?? null,
+    labelRatePaise: rateAt(p.labelRates, at)?.ratePaise ?? null,
     shippingRatePaise: rateAt(p.shippingRates, at)?.ratePaise ?? null,
   }));
   const pouchById = new Map(catalogPouches.map((p) => [p.id, p]));
@@ -197,7 +197,7 @@ export async function getCatalogGaps(at = new Date()): Promise<CatalogGap[]> {
     db.pouch.findMany({
       where: { active: true },
       orderBy: [{ sortOrder: "asc" }, { code: "asc" }],
-      include: { rates: true, shippingRates: true, labelSpec: { include: { rates: true } }, _count: { select: { fills: true } } },
+      include: { rates: true, shippingRates: true, labelRates: true, _count: { select: { fills: true } } },
     }),
   ]);
   const gaps: CatalogGap[] = [];
@@ -205,7 +205,7 @@ export async function getCatalogGaps(at = new Date()): Promise<CatalogGap[]> {
   for (const p of pouches) {
     const missing = [
       rateAt(p.rates, at) ? null : "pouch rate",
-      rateAt(p.labelSpec.rates, at) ? null : `rate for label ${p.labelSpec.code}`,
+      rateAt(p.labelRates, at) ? null : "label rate",
       rateAt(p.shippingRates, at) ? null : "shipping rate",
     ].filter(Boolean);
     if (missing.length) gaps.push({ what: `Pouch ${p.code}`, why: `No ${missing.join(", no ")} in effect today`, tab: "pouches" });
