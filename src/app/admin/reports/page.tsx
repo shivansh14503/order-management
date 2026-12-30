@@ -199,7 +199,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
                   {g.rows.map(([k, v]) => (
                     <li key={k} className="flex justify-between border-b border-ink/5 py-1">
                       <span>{k}</span>
-                      <b>{v}</b>
+                      <span>{v}</span>
                     </li>
                   ))}
                 </ul>
@@ -237,7 +237,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
                 <Td>{o.company}</Td>
                 <Td>{o.termName}</Td>
                 <Td>{STATUS_LABEL[o.status as Status]}</Td>
-                <Td className="text-right font-bold">{formatRupees(o.due)}</Td>
+                <Td className="text-right">{formatRupees(o.due)}</Td>
               </tr>
             ))}
           </tbody>

@@ -57,7 +57,7 @@ export function TemplateBody({ defaultValue, variables, rows, subject }: { defau
       </div>
       <div className="rounded-field bg-mint-soft p-4">
         <p className="mb-2 text-xs uppercase tracking-[1.3px] text-ink/70">Preview with sample details</p>
-        {subject ? <p className="mb-2 font-bold">{fill(subject)}</p> : null}
+        {subject ? <p className="mb-2">{fill(subject)}</p> : null}
         <p className="whitespace-pre-wrap text-[15px]">{fill(body)}</p>
       </div>
     </div>

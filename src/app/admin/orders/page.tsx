@@ -125,7 +125,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
                       return (
                         <li key={o.id} className="relative flex flex-col gap-1 py-3">
                           <span className="flex items-center justify-between gap-2">
-                            <Link href={`/admin/orders/${o.id}`} className="font-bold text-ocean no-underline after:absolute after:inset-0">
+                            <Link href={`/admin/orders/${o.id}`} className="text-ocean no-underline after:absolute after:inset-0">
                               {o.number}
                             </Link>
                             <StatusPill status={o.status as Status} />
@@ -138,7 +138,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
                             <span>
                               {formatRupees(o.totalPaise)} · {formatShortDay(o.placedAt)}
                             </span>
-                            <span className={due ? "font-bold" : "text-ink/50"}>{due ? `${formatRupees(due)} due` : "Paid"}</span>
+                            <span className={due ? undefined : "text-ink/50"}>{due ? `${formatRupees(due)} due` : "Paid"}</span>
                           </span>
                         </li>
                       );
@@ -164,7 +164,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
                           return (
                             <tr key={o.id} className="relative transition-colors hover:bg-mint-soft">
                               <Td className="whitespace-nowrap">
-                                <Link href={`/admin/orders/${o.id}`} className="font-bold text-ocean no-underline after:absolute after:inset-0 hover:underline">
+                                <Link href={`/admin/orders/${o.id}`} className="text-ocean no-underline after:absolute after:inset-0 hover:underline">
                                   {o.number}
                                 </Link>
                               </Td>
@@ -173,7 +173,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
                               </Td>
                               <Td className="group-data-[hide-items]/cols:hidden text-sm">{itemsSummary(o.items)}</Td>
                               <Td className="group-data-[hide-value]/cols:hidden whitespace-nowrap text-right">{formatRupees(o.totalPaise)}</Td>
-                              <Td className={cn("group-data-[hide-due]/cols:hidden whitespace-nowrap text-right", due ? "font-bold" : "text-ink/50")}>{due ? formatRupees(due) : "Paid"}</Td>
+                              <Td className={cn("group-data-[hide-due]/cols:hidden whitespace-nowrap text-right", !due && "text-ink/50")}>{due ? formatRupees(due) : "Paid"}</Td>
                               <Td className="group-data-[hide-placed]/cols:hidden whitespace-nowrap">{formatShortDay(o.placedAt)}</Td>
                               <Td>
                                 <StatusPill status={o.status as Status} />

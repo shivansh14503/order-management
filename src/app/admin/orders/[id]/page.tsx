@@ -126,7 +126,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
                       </form>
                     ) : null}
                     <div>
-                      <h3 className="mb-2 text-xs uppercase tracking-[1px] text-ink/70">Versions</h3>
+                      <h3 className="mb-2 font-sans text-xs uppercase tracking-[1px] text-ink/70">Versions</h3>
                       <ArtworkHistory artworks={item.artworks} />
                     </div>
                   </div>
@@ -211,7 +211,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
               {order.termType !== "CREDIT" ? (
                 <>
                   <dt>Advance outstanding</dt>
-                  <dd className="text-right font-bold">{formatPaise(order.money.advanceOutstanding)}</dd>
+                  <dd className="text-right">{formatPaise(order.money.advanceOutstanding)}</dd>
                 </>
               ) : (
                 <>
@@ -226,7 +226,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
               {order.payments.map((p) => (
                 <li key={p.id}>
                   {formatDay(p.receivedAt)} · {p.method}
-                  {p.reference ? ` (${p.reference})` : ""} · <b>{formatPaise(p.amountPaise)}</b>
+                  {p.reference ? ` (${p.reference})` : ""} · {formatPaise(p.amountPaise)}
                 </li>
               ))}
             </ul>

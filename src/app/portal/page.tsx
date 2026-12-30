@@ -114,7 +114,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
                 <span className="text-xs uppercase tracking-[1.3px]">{t.eyebrow}</span>
               </div>
               <span className="text-[15px]">{t.label}</span>
-              <span className="font-display text-[30px] font-bold leading-none text-leaf-deep">{t.value}</span>
+              <span className="font-display text-[30px] leading-none text-leaf-deep">{t.value}</span>
             </LeafCard>
           ))}
         </section>
@@ -208,13 +208,13 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
                     return (
                       <tr key={o.id}>
                         <Td>
-                          <Link href={`/portal/orders/${o.id}`} className="font-bold text-ocean no-underline hover:underline">
+                          <Link href={`/portal/orders/${o.id}`} className="text-ocean no-underline hover:underline">
                             {o.number}
                           </Link>
                         </Td>
                         <Td>{formatDay(o.placedAt)}</Td>
                         <Td>{itemsSummary(o.items)}</Td>
-                        <Td className="font-bold">{formatPaise(o.totalPaise, { symbol: "Rs. " })}</Td>
+                        <Td>{formatPaise(o.totalPaise, { symbol: "Rs. " })}</Td>
                         <Td>{payState}</Td>
                         <Td>
                           <StatusPill status={o.status as Status} />

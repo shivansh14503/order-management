@@ -37,7 +37,7 @@ export function RateEditor({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="rounded-pill bg-mint px-3 py-1 font-bold">
+        <span className="rounded-pill bg-mint px-3 py-1">
           {current ? formatPaise(current.amount) : "Not set"}
           {unit}
         </span>

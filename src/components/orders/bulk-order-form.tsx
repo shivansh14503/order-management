@@ -72,7 +72,7 @@ export function BulkOrderForm({
                       className={cn(productCardClass, added && "ring-2 ring-leaf")}
                     >
                       <ProductCardBody src={p.imageUrl} name={p.name} />
-                      <span className="text-xs font-bold">{formatPaise(p.bulkRatePerKgPaise)} / kg</span>
+                      <span className="text-xs">{formatPaise(p.bulkRatePerKgPaise)} / kg</span>
                       <span className="flex items-center gap-1 text-xs text-ocean">
                         {added ? "Added" : (
                           <>
@@ -192,8 +192,8 @@ export function BulkOrderForm({
                 <span>GST (estimate, on invoice)</span>
                 <span>{formatPaise(priced.reduce((s, l) => s + gstEstimate(l.total, l.p.gstBps), 0))}</span>
               </div>
-              <div className="mt-1 flex justify-between text-base font-bold">
-                <span>Estimated total</span>
+              <div className="mt-1 flex justify-between text-base">
+                <span className="font-display">Estimated total</span>
                 <span className="text-leaf-deep">{formatPaise(totals.totalPaise)}</span>
               </div>
             </div>
@@ -201,7 +201,7 @@ export function BulkOrderForm({
         ) : (
           <p className="mt-2 text-sm text-ink/60">Add a fruit to see the price.</p>
         )}
-        <p className="mt-4 text-center text-xs italic text-ink/60">Payment: {termName}</p>
+        <p className="mt-4 text-center text-xs text-ink/60">Payment: {termName}</p>
       </aside>
     </div>
   );

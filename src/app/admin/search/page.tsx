@@ -72,7 +72,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/admin/sea
                 {orders.map((o) => (
                   <li key={o.id} className="relative flex flex-wrap items-center justify-between gap-2 py-3 hover:bg-mint-soft">
                     <span>
-                      <Link href={`/admin/orders/${o.id}`} className="font-bold text-ocean no-underline after:absolute after:inset-0">
+                      <Link href={`/admin/orders/${o.id}`} className="text-ocean no-underline after:absolute after:inset-0">
                         {o.number}
                       </Link>
                       <span className="block text-sm text-ink/70">

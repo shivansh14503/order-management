@@ -59,7 +59,7 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
               <div className="flex flex-col gap-5">
                 <LatestArtwork art={latest} pouch={item.pouch} back={back} caption={latest ? `Version ${latest.version}` : "no label yet"} />
                 <div>
-                  <h3 className="mb-2 text-xs uppercase tracking-[1px] text-ink/70">Artwork versions</h3>
+                  <h3 className="mb-2 font-sans text-xs uppercase tracking-[1px] text-ink/70">Artwork versions</h3>
                   <ArtworkHistory artworks={item.artworks} />
                 </div>
               </div>
@@ -92,7 +92,7 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
               {order.termType !== "CREDIT" ? (
                 <>
                   <dt>Advance due</dt>
-                  <dd className="text-right font-bold">{formatPaise(order.money.advanceOutstanding)}</dd>
+                  <dd className="text-right">{formatPaise(order.money.advanceOutstanding)}</dd>
                 </>
               ) : null}
               <dt>Balance</dt>

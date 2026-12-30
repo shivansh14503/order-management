@@ -134,7 +134,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
                     {c.type === "BULK" ? "Bulk" : "White label"} · {c.orders.length} order{c.orders.length === 1 ? "" : "s"}
                     {c._count.users === 0 ? <span className="text-danger"> · no login yet</span> : null}
                   </span>
-                  {due ? <span className="text-sm font-bold">{formatRupees(due)} due</span> : null}
+                  {due ? <span className="text-sm">{formatRupees(due)} due</span> : null}
                 </li>
               );
             })}
@@ -170,7 +170,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
                       <Td>{c.type === "BULK" ? "Bulk" : "White label"}</Td>
                       <Td className="text-sm">{c.paymentTerm?.name ?? "Default"}</Td>
                       <Td className="text-right">{c.orders.length}</Td>
-                      <Td className={cn("whitespace-nowrap text-right", due ? "font-bold" : "text-ink/50")}>{due ? formatRupees(due) : "–"}</Td>
+                      <Td className={cn("whitespace-nowrap text-right", !due && "text-ink/50")}>{due ? formatRupees(due) : "–"}</Td>
                       <Td className="whitespace-nowrap">{last ? formatShortDay(last) : <span className="text-ink/50">None yet</span>}</Td>
                       <Td>
                         <span className={`rounded-pill px-3 py-1 text-xs ${c.active ? "bg-mint" : "bg-ink/10"}`}>{c.active ? "Active" : "Inactive"}</span>

@@ -233,7 +233,7 @@ async function Templates({ editId }: { editId: string | null }) {
         <tbody>
           {events.map((e) => (
             <tr key={e}>
-              <Td className="font-bold">{EVENT_LABEL[e]}</Td>
+              <Td>{EVENT_LABEL[e]}</Td>
               {COLUMNS.map((c) => {
                 const t = templates.find((x) => x.event === e && x.channel === c.channel && x.audience === c.audience);
                 return (
