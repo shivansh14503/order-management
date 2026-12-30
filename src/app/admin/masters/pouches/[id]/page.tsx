@@ -11,7 +11,7 @@ import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { requirePageRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { displayName, sizeText } from "@/lib/sizes";
+import { displayName } from "@/lib/sizes";
 import { deletePouch, savePouch } from "../../actions";
 
 export const metadata: Metadata = { title: "Pouch" };
@@ -20,9 +20,8 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
   await requirePageRole("ADMIN");
   const { id } = await params;
   const isNew = id === "new";
-  const [pouch, labels, used] = await Promise.all([
+  const [pouch, used] = await Promise.all([
     isNew ? null : db.pouch.findUnique({ where: { id } }),
-    db.labelSpec.findMany({ orderBy: { code: "asc" } }),
     isNew ? 0 : db.orderItem.count({ where: { pouchId: id, order: { isTest: false } } }),
   ]);
   if (!isNew && !pouch) notFound();
@@ -33,16 +32,6 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
       <Link href="/admin/masters?tab=pouches" className="-mt-4 w-fit text-sm text-ocean">
         ← All pouches
       </Link>
-      {labels.length === 0 ? (
-        <LeafCard tone="orange">
-          Every pouch needs a label size.{" "}
-          <Link href="/admin/masters?tab=labels" className="text-ocean underline">
-            Add a label size first
-          </Link>
-          .
-        </LeafCard>
-      ) : null}
-
       <form action={savePouch} className="flex flex-col gap-6">
         {pouch ? <input type="hidden" name="id" value={pouch.id} /> : null}
         <LeafCard tone="white">
@@ -55,13 +44,17 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
                 unit: pouch?.unit ?? "IN",
                 widthIn: pouch?.widthIn ?? null,
                 heightIn: pouch?.heightIn ?? null,
-                labelSpecId: pouch?.labelSpecId ?? "",
+                label: {
+                  code: pouch?.labelCode ?? "",
+                  unit: pouch?.labelUnit ?? "IN",
+                  widthIn: pouch?.labelWidthIn ?? null,
+                  heightIn: pouch?.labelHeightIn ?? null,
+                },
                 zone: pouch ? { x: pouch.zoneX, y: pouch.zoneY, w: pouch.zoneW, h: pouch.zoneH } : null,
                 backZone: pouch ? { x: pouch.backZoneX, y: pouch.backZoneY, w: pouch.backZoneW, h: pouch.backZoneH } : null,
               }}
               photoUrl={pouch ? pouchImageSrc(pouch) : null}
               backPhotoUrl={pouch ? pouchBackImageSrc(pouch) : null}
-              labels={labels.map((l) => ({ id: l.id, code: l.code, widthIn: l.widthIn, heightIn: l.heightIn, size: sizeText(l.widthIn, l.heightIn, l.unit) }))}
             />
           </div>
         </LeafCard>
@@ -73,6 +66,9 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
             <div className="mt-4 flex flex-wrap items-end gap-3">
               <Label text="Pouch rate (₹)">
                 <Input name="pouchRate" inputMode="decimal" className="w-32" required />
+              </Label>
+              <Label text="Label rate (₹)">
+                <Input name="labelRate" inputMode="decimal" className="w-32" required />
               </Label>
               <Label text="Shipping per pouch (₹)">
                 <Input name="shippingRate" inputMode="decimal" className="w-32" required />

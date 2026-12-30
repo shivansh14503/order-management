@@ -307,26 +307,16 @@ model CustomerProductRate {
 
 // ──────────────────────────── Pack masters ────────────────────────────
 
-model LabelSpec {
-  id       String      @id @default(cuid())
-  code     String      @unique // name shown everywhere, "2x4" by default
-  widthIn  Float // always stored in inches; `unit` is how the admin enters and sees it
-  heightIn Float
-  unit     SizeUnit    @default(IN)
-  rates    LabelRate[]
-  pouches  Pouch[]
-}
-
 model LabelRate {
-  id            String    @id @default(cuid())
-  labelSpecId   String
-  labelSpec     LabelSpec @relation(fields: [labelSpecId], references: [id], onDelete: Cascade)
+  id            String   @id @default(cuid())
+  pouchId       String
+  pouch         Pouch    @relation(fields: [pouchId], references: [id], onDelete: Cascade)
   ratePaise     Int
   effectiveFrom DateTime
   createdById   String?
-  createdAt     DateTime  @default(now())
+  createdAt     DateTime @default(now())
 
-  @@index([labelSpecId, effectiveFrom])
+  @@index([pouchId, effectiveFrom])
 }
 
 model Pouch {
@@ -336,8 +326,12 @@ model Pouch {
   widthIn            Float // always stored in inches; `unit` is how the admin enters and sees it
   heightIn           Float
   unit               SizeUnit            @default(IN)
-  labelSpecId        String
-  labelSpec          LabelSpec           @relation(fields: [labelSpecId], references: [id])
+  // The one label that goes on this pouch.
+  labelCode          String // name shown everywhere, "2x4" by default
+  labelWidthIn       Float // in inches, like the pouch
+  labelHeightIn      Float
+  labelUnit          SizeUnit            @default(IN)
+  labelRates         LabelRate[]
   // Label zone on the mockup, as fractions of the pouch face (0..1).
   zoneX              Float               @default(0.25)
   zoneY              Float               @default(0.3)

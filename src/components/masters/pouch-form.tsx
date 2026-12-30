@@ -4,10 +4,9 @@ import { useRef, useState } from "react";
 import { PhotoInput } from "@/components/masters/photo-input";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { cn } from "@/lib/cn";
-import { DEFAULT_BACK_ZONE, defaultZone, fromInches, toInches, unitLabel, type SizeUnit } from "@/lib/sizes";
+import { DEFAULT_BACK_ZONE, defaultSizeName, defaultZone, displayName, fromInches, toInches, unitLabel, type SizeUnit } from "@/lib/sizes";
 import { moveZone, resizeZone, setZonePart, zoneShape, type Corner, type Zone } from "@/lib/zone";
 
-type LabelOption = { id: string; code: string; widthIn: number; heightIn: number; size: string };
 
 export type PouchFormValue = {
   code: string;
@@ -15,7 +14,7 @@ export type PouchFormValue = {
   unit: SizeUnit;
   widthIn: number | null;
   heightIn: number | null;
-  labelSpecId: string;
+  label: { code: string; unit: SizeUnit; widthIn: number | null; heightIn: number | null };
   zone: Zone | null;
   backZone: Zone | null;
 };
@@ -27,18 +26,24 @@ const pct = (n: number) => String(Math.round(n * 1000) / 10);
  * The label area on the front can be dragged and resized on the drawing; it starts from the
  * label's real size on the pouch and always keeps the label's shape.
  */
-export function PouchShapeFields({ value, labels, photoUrl, backPhotoUrl }: { value: PouchFormValue; labels: LabelOption[]; photoUrl?: string | null; backPhotoUrl?: string | null }) {
+export function PouchShapeFields({ value, photoUrl, backPhotoUrl }: { value: PouchFormValue; photoUrl?: string | null; backPhotoUrl?: string | null }) {
   const [unit, setUnit] = useState<SizeUnit>(value.unit);
   const [width, setWidth] = useState(value.widthIn ? String(fromInches(value.widthIn, value.unit)) : "");
   const [height, setHeight] = useState(value.heightIn ? String(fromInches(value.heightIn, value.unit)) : "");
-  const [labelId, setLabelId] = useState(value.labelSpecId || labels[0]?.id || "");
+  const [labelUnit, setLabelUnit] = useState<SizeUnit>(value.label.unit);
+  const [labelWidth, setLabelWidth] = useState(value.label.widthIn ? String(fromInches(value.label.widthIn, value.label.unit)) : "");
+  const [labelHeight, setLabelHeight] = useState(value.label.heightIn ? String(fromInches(value.label.heightIn, value.label.unit)) : "");
+  const [labelCode, setLabelCode] = useState(value.label.code);
   const [zone, setZone] = useState<Zone | null>(value.zone);
   const [backZone, setBackZone] = useState<Zone>(value.backZone ?? DEFAULT_BACK_ZONE);
 
   const w = Number(width);
   const h = Number(height);
   const sized = w > 0 && h > 0;
-  const label = labels.find((l) => l.id === labelId);
+  const lw = Number(labelWidth);
+  const lh = Number(labelHeight);
+  const labelSized = lw > 0 && lh > 0;
+  const label = labelSized ? { widthIn: toInches(lw, labelUnit), heightIn: toInches(lh, labelUnit) } : null;
   const pouch = { widthIn: toInches(w, unit), heightIn: toInches(h, unit) };
   const fitted = sized && label ? defaultZone(pouch, label) : null;
   const shape = sized && label ? zoneShape(pouch, label) : null;
@@ -47,6 +52,13 @@ export function PouchShapeFields({ value, labels, photoUrl, backPhotoUrl }: { va
   const kept = zone && shape && resized ? setZonePart(zone, "w", zone.w, shape) : zone;
   // Until the admin moves the area, it follows the pouch and label sizes.
   const shown = kept ?? fitted ?? { x: 0.25, y: 0.3, w: 0.5, h: 0.45 };
+
+  /** A different label size starts from its real size on the pouch again, and drops a name that was only the old size. */
+  function changeLabel(change: () => void) {
+    if (labelSized && labelCode === defaultSizeName(lw, lh, labelUnit)) setLabelCode("");
+    change();
+    setZone(null);
+  }
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
@@ -73,24 +85,29 @@ export function PouchShapeFields({ value, labels, photoUrl, backPhotoUrl }: { va
             <Input name="type" defaultValue={value.type} maxLength={40} placeholder="Stand-up zip, flat, kraft…" />
           </Label>
         </div>
-        <Label text="Label that goes on this pouch">
-          <Select
-            name="labelSpecId"
-            value={labelId}
-            onChange={(e) => {
-              setLabelId(e.target.value);
-              setZone(null);
-            }}
-            required
-          >
-            {labels.length === 0 ? <option value="">Add a label size under Labels first</option> : null}
-            {labels.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.code} ({l.size})
-              </option>
-            ))}
-          </Select>
-        </Label>
+        <fieldset className="flex flex-col gap-3 rounded-field bg-mint-soft p-4">
+          <legend className="sr-only">Label that goes on this pouch</legend>
+          <p className="font-display text-base" aria-hidden>
+            Label that goes on this pouch
+          </p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Label text={`Label width (${unitLabel(labelUnit)})`}>
+              <Input name="labelWidth" inputMode="decimal" value={labelWidth} onChange={(e) => changeLabel(() => setLabelWidth(e.target.value))} required />
+            </Label>
+            <Label text={`Label height (${unitLabel(labelUnit)})`}>
+              <Input name="labelHeight" inputMode="decimal" value={labelHeight} onChange={(e) => changeLabel(() => setLabelHeight(e.target.value))} required />
+            </Label>
+            <Label text="Measured in">
+              <Select name="labelUnit" value={labelUnit} onChange={(e) => changeLabel(() => setLabelUnit(e.target.value as SizeUnit))}>
+                <option value="IN">Inches</option>
+                <option value="CM">Centimetres</option>
+              </Select>
+            </Label>
+          </div>
+          <Label text="Label name (leave empty to use the size)">
+            <Input name="labelCode" value={labelCode} onChange={(e) => setLabelCode(e.target.value)} maxLength={40} placeholder={labelSized ? defaultSizeName(lw, lh, labelUnit) : "2x4"} />
+          </Label>
+        </fieldset>
         <ZoneInputs
           title="Label area on the front (% of the pouch)"
           names={["zoneX", "zoneY", "zoneW", "zoneH"]}
@@ -118,7 +135,7 @@ export function PouchShapeFields({ value, labels, photoUrl, backPhotoUrl }: { va
           zone={shown}
           shape={shape}
           onZone={setZone}
-          boxText={label ? `${label.code} label` : "Label"}
+          boxText={labelSized ? `${displayName(labelCode || defaultSizeName(lw, lh, labelUnit))} label` : "Label"}
           note="Partners see their label inside the blue box."
           ratio={sized ? w / h : 4 / 6}
           photoUrl={photoUrl}

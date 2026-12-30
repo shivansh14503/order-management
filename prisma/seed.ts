@@ -60,11 +60,6 @@ async function seedMasters() {
   console.log("Seeding masters…");
   const pouchIds: Record<string, string> = {};
   for (const p of PACKS) {
-    const label = await db.labelSpec.upsert({
-      where: { code: p.label.code },
-      update: {},
-      create: { code: p.label.code, widthIn: p.label.w, heightIn: p.label.h, rates: { create: { ratePaise: p.label.rate, effectiveFrom: FROM } } },
-    });
     const pouch = await db.pouch.upsert({
       where: { code: p.code },
       update: {},
@@ -72,7 +67,10 @@ async function seedMasters() {
         code: p.code,
         widthIn: p.w,
         heightIn: p.h,
-        labelSpecId: label.id,
+        labelCode: p.label.code,
+        labelWidthIn: p.label.w,
+        labelHeightIn: p.label.h,
+        labelRates: { create: { ratePaise: p.label.rate, effectiveFrom: FROM } },
         // Label area on the pouch face, from the label and pouch sizes.
         ...zoneColumns(defaultZone({ widthIn: p.w, heightIn: p.h }, { widthIn: p.label.w, heightIn: p.label.h })),
         sortOrder: p.sort,

@@ -22,7 +22,7 @@ export async function getOrderView(id: string, customerId?: string) {
   if (!order) return null;
 
   const [pouches, products] = await Promise.all([
-    db.pouch.findMany({ where: { id: { in: order.items.flatMap((i) => (i.pouchId ? [i.pouchId] : [])) } }, include: { labelSpec: true } }),
+    db.pouch.findMany({ where: { id: { in: order.items.flatMap((i) => (i.pouchId ? [i.pouchId] : [])) } } }),
     db.product.findMany({ where: { id: { in: order.items.map((i) => i.productId) } } }),
   ]);
   const items = order.items.map((item) => {
@@ -41,8 +41,8 @@ export async function getOrderView(id: string, customerId?: string) {
           imageUrl: p ? pouchBackImageSrc(p) : null,
         },
         labelCode: item.labelCode ?? "",
-        labelWidthIn: p?.labelSpec.widthIn ?? 2,
-        labelHeightIn: p?.labelSpec.heightIn ?? 4,
+        labelWidthIn: p?.labelWidthIn ?? 2,
+        labelHeightIn: p?.labelHeightIn ?? 4,
       },
     };
   });
