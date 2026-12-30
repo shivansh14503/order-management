@@ -64,7 +64,7 @@ export function AdminNav({ items }: { items: Item[] }) {
             aria-current={active ? "page" : undefined}
             className={cn(
               "flex items-center gap-3 rounded-pill px-5 py-3 text-[17px] no-underline transition-colors",
-              active ? "bg-leaf text-white" : "text-ink/85 hover:bg-white/60",
+              active ? "bg-leaf font-bold text-white" : "text-ink/85 hover:bg-white/60",
             )}
           >
             <Icon className="size-5" aria-hidden />
@@ -90,7 +90,7 @@ export function AdminNavBar({ items }: { items: Item[] }) {
             href={i.href}
             aria-current={active ? "page" : undefined}
             ref={active ? (el) => el?.scrollIntoView({ block: "nearest", inline: "center" }) : undefined}
-            className={cn("flex items-center gap-1.5 whitespace-nowrap rounded-pill px-3 py-1 text-sm no-underline", active ? "bg-leaf text-white" : "text-ocean")}
+            className={cn("flex items-center gap-1.5 whitespace-nowrap rounded-pill px-3 py-1 text-sm no-underline", active ? "bg-leaf font-bold text-white" : "text-ocean")}
           >
             {i.label}
             {i.badge ? (

@@ -128,7 +128,7 @@ export function ArtworkPicker({
       <div className="flex flex-col gap-4">
         {children}
         <div className="rounded-field bg-mint-soft p-4 text-sm">
-          <p className="font-bold">Label spec</p>
+          <p className="font-display">Label spec</p>
           <ul className="mt-1 list-disc pl-5 text-ink/80">
             <li>
               Size {pouch.labelWidthIn} × {pouch.labelHeightIn} in ({pouch.labelCode} label)

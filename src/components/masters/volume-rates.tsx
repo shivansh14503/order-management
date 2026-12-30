@@ -65,14 +65,14 @@ export function VolumeRatesCard({
         number of pouches of this fruit in one pouch size. If more than one rate fits, the lowest is used; the same goes for partners with a special rate.
       </p>
       <p className="mt-2 text-sm">
-        Standard rate today: <b>{standardPaise != null ? `${formatPaise(standardPaise)} per kg` : "not set"}</b>
+        Standard rate today: {standardPaise != null ? `${formatPaise(standardPaise)} per kg` : "not set"}
       </p>
       <ul className="mt-3 flex flex-col divide-y divide-ink/5">
         {rates.map((r) => (
           <li key={r.id} className="flex flex-wrap items-center gap-3 py-3" data-testid="volume-rate">
             <p className="min-w-60 flex-1 text-[15px]">
-              From <b>{r.minQty.toLocaleString("en-IN")}</b> {pouchName(r.pouchId)}:{" "}
-              <b>{r.kind === "RATE" || standardPaise != null ? `${formatPaise(volumeRatePerKg(r, standardPaise ?? 0))} per kg` : "cheaper rate"}</b>
+              From {r.minQty.toLocaleString("en-IN")} {pouchName(r.pouchId)}:{" "}
+              {r.kind === "RATE" || standardPaise != null ? `${formatPaise(volumeRatePerKg(r, standardPaise ?? 0))} per kg` : "cheaper rate"}
               {how(r)}
               {standardPaise != null && volumeRatePerKg(r, standardPaise) >= standardPaise ? <span className="block text-xs text-danger">Not cheaper than the standard rate, so it has no effect</span> : null}
             </p>

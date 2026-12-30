@@ -449,7 +449,7 @@ async function ShippingTab() {
     return (
       <>
         {what} {where}
-        {qty}: <b>{r.ratePaise === 0 ? "free shipping" : `${formatPaise(r.ratePaise)} per pouch`}</b>
+        {qty}: {r.ratePaise === 0 ? "free shipping" : `${formatPaise(r.ratePaise)} per pouch`}
       </>
     );
   };
@@ -519,7 +519,7 @@ async function ShippingTab() {
           {rules.length === 0 ? <p className="py-3 text-sm text-ink/60">No rules yet. Every order uses the standard rate.</p> : null}
         </div>
         <div id="add" className="mt-4 scroll-mt-6 rounded-field bg-mint-soft p-4">
-          <p className="mb-2 text-sm font-bold">Add a rule</p>
+          <p className="mb-2 font-display text-base">Add a rule</p>
           {ruleForm()}
         </div>
       </LeafCard>
@@ -669,7 +669,7 @@ async function TermsTab() {
           </div>
         ))}
         <div id="add" className="scroll-mt-6 pt-4">
-          <p className="mb-2 text-sm font-bold">Add a payment term</p>
+          <p className="mb-2 font-display text-base">Add a payment term</p>
           {row()}
         </div>
       </div>
@@ -718,7 +718,7 @@ async function PriceCheck() {
                     <Td key={pouch.id} className="text-center align-top">
                       {o ? (
                         <details className="group inline-block text-left">
-                          <summary className="cursor-pointer list-none rounded-pill bg-mint px-3 py-1 text-center font-bold text-leaf-deep hover:bg-mint-strong/40">
+                          <summary className="cursor-pointer list-none rounded-pill bg-mint px-3 py-1 text-center text-leaf-deep hover:bg-mint-strong/40">
                             {formatPaise(o.price.unitPricePaise)}
                           </summary>
                           <dl className="mt-2 grid grid-cols-[auto_auto] gap-x-3 text-xs text-ink/80">

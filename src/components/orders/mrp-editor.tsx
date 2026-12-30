@@ -29,7 +29,7 @@ export function MrpEditor({ orderItemId, mrpPaise, canEdit }: { orderItemId: str
       }}
     >
       <span>
-        MRP on the back: <b>{mrpPaise != null ? formatPaise(mrpPaise) : "not set yet"}</b>
+        MRP on the back: {mrpPaise != null ? formatPaise(mrpPaise) : "not set yet"}
       </span>
       {canEdit ? (
         <span className="flex items-center gap-2">

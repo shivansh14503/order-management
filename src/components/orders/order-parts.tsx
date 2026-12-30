@@ -83,7 +83,7 @@ export function ItemsTable({ items, subtotal, gst, total }: { items: Item[]; sub
               <Td colSpan={4} className="text-ink/70">
                 Bulk rate {formatPaise(i.ratePerKgPaise)} per kg
               </Td>
-              <Td className="font-bold">{formatPaise(i.unitPricePaise)}/kg</Td>
+              <Td>{formatPaise(i.unitPricePaise)}/kg</Td>
               <Td>{formatCount(i.quantity)} kg</Td>
               <Td className="text-right">{formatPaise(i.lineTotalPaise)}</Td>
             </tr>
@@ -107,7 +107,7 @@ export function ItemsTable({ items, subtotal, gst, total }: { items: Item[]; sub
               <span className="block text-xs text-ink/60">{i.labelCode}</span>
             </Td>
             <Td>{formatPaise(i.shippingRatePaise)}</Td>
-            <Td className="font-bold">{formatPaise(i.unitPricePaise)}</Td>
+            <Td>{formatPaise(i.unitPricePaise)}</Td>
             <Td>{formatCount(i.quantity)}</Td>
             <Td className="text-right">{formatPaise(i.lineTotalPaise)}</Td>
           </tr>
@@ -135,10 +135,10 @@ function TotalsFoot({ span, subtotal, gst, total }: { span: number; subtotal: nu
         <Td className="text-right text-ink/70">{formatPaise(gst)}</Td>
       </tr>
       <tr>
-        <Td colSpan={span} className="text-right font-bold">
+        <Td colSpan={span} className="text-right font-display">
           Estimated total
         </Td>
-        <Td className="text-right font-bold text-leaf-deep">{formatPaise(total)}</Td>
+        <Td className="text-right text-leaf-deep">{formatPaise(total)}</Td>
       </tr>
     </tfoot>
   );

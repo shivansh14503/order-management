@@ -20,7 +20,7 @@ export function KpiTile({
         <span className="text-xs uppercase tracking-[1.3px] text-ink/80">{label}</span>
         {icon ? <span className="text-leaf-deep">{icon}</span> : null}
       </div>
-      <span className="font-display text-[34px] font-bold leading-none text-ink">{value}</span>
+      <span className="font-display text-[34px] leading-none text-ink">{value}</span>
       {note ? <span className="text-sm text-ink/70">{note}</span> : null}
     </LeafCard>
   );

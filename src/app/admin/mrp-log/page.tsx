@@ -106,7 +106,7 @@ export default async function MrpLogPage({ searchParams }: PageProps<"/admin/mrp
                   </Td>
                   <Td className="whitespace-nowrap text-right">{r.oldPaise != null ? formatPaise(r.oldPaise) : <span className="text-ink/60">First MRP</span>}</Td>
                   <Td className="whitespace-nowrap text-right">
-                    <span className="inline-flex items-center gap-1 font-bold">
+                    <span className="inline-flex items-center gap-1">
                       {r.oldPaise == null ? null : r.newPaise > r.oldPaise ? <ArrowUp className="size-4 text-ocean" aria-label="Up" /> : <ArrowDown className="size-4 text-ocean" aria-label="Down" />}
                       {formatPaise(r.newPaise)}
                     </span>

@@ -86,7 +86,7 @@ export default async function TestingPage() {
               {orders.map((o) => (
                 <tr key={o.id}>
                   <Td className="whitespace-nowrap">
-                    <Link href={`/admin/orders/${o.id}`} className="font-bold text-ocean no-underline hover:underline">
+                    <Link href={`/admin/orders/${o.id}`} className="text-ocean no-underline hover:underline">
                       {o.number}
                     </Link>
                   </Td>

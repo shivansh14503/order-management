@@ -2,7 +2,7 @@
 
 White-label ordering portal for SnoBite freeze-dried fruit. Brand partners sign up or are invited, send their company details, documents and FSSAI number, then pick a fruit and pouch, upload their label, see it on the pouch and get an exact price; the SnoBite team approves artwork and runs the order through production, dispatch, payment and Tally.
 
-The look follows [snobite.in](https://snobite.in): Alkatra headings, Lato body, leaf green `#39B54A`, ocean blue `#1B75AF`, mint `#D1E7C4`, pill buttons and leaf-shaped cards. Tokens live in `src/app/globals.css`.
+The look follows [snobite.in](https://snobite.in): Alkatra headings, Lato body, leaf green `#39B54A`, ocean blue `#1B75AF`, mint `#D1E7C4`, pill buttons and leaf-shaped cards. Tokens live in `src/app/globals.css`, font files and the weight rules in `src/fonts`.
 
 ## Stack
 

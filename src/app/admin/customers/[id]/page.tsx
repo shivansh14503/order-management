@@ -130,7 +130,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                       </Td>
                       <Td className="whitespace-nowrap">{formatShortDay(o.placedAt)}</Td>
                       <Td className="whitespace-nowrap text-right">{formatRupees(o.totalPaise)}</Td>
-                      <Td className={`whitespace-nowrap text-right ${dueOf(o) ? "font-bold" : "text-ink/50"}`}>{dueOf(o) ? formatRupees(dueOf(o)) : "–"}</Td>
+                      <Td className={`whitespace-nowrap text-right ${dueOf(o) ? "text-ink" : "text-ink/50"}`}>{dueOf(o) ? formatRupees(dueOf(o)) : "–"}</Td>
                       <Td>
                         <StatusPill status={o.status} />
                       </Td>
@@ -196,7 +196,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             {c.notes ? <p className="mt-3 rounded-field bg-white p-3 text-sm">{c.notes}</p> : null}
             {c.documents.length ? (
               <div className="mt-4 rounded-field bg-white p-4">
-                <p className="mb-1 font-bold">Documents</p>
+                <p className="mb-1 font-display text-base">Documents</p>
                 <FileLinks files={c.documents} />
               </div>
             ) : null}

@@ -2,10 +2,11 @@
 
 /*
  * SnoBite design tokens, taken from snobite.in (see DESIGN.md in the project
- * files). Fonts come from next/font in src/app/layout.tsx.
+ * files). Fonts come from src/fonts, loaded in src/app/layout.tsx. No font
+ * smoothing is set, like the store: "antialiased" thins the text on Macs.
  */
 @theme {
-  --font-display: var(--font-alkatra), "Alkatra", system-ui, sans-serif;
+  --font-display: var(--font-alkatra-ext), var(--font-alkatra), "Alkatra", system-ui, sans-serif;
   --font-sans: var(--font-lato), "Lato", system-ui, sans-serif;
   /* Banner lettering on snobite.in (baked into its hero images). */
   --font-banner: var(--font-rammetto), "Rammetto One", var(--font-alkatra), system-ui, sans-serif;
