@@ -6,20 +6,32 @@ import { z } from "zod";
 import { requireRole, type CurrentUser } from "@/lib/auth";
 import { getCatalog } from "@/lib/catalog";
 import { db } from "@/lib/db";
+import type { SaveResult } from "@/lib/forms";
+import { FORMS } from "@/lib/form-checks";
+import { MAX_LINES } from "@/lib/limits";
 import { notifyOrder } from "@/lib/notify";
 import { logStatus, nextOrderNumber, syncArtworkStatus } from "@/lib/orders";
 import { lacksFssai } from "@/lib/onboarding";
 import { getPartnerSetup } from "@/lib/partner-setup";
-import { BillTo, ShipTo } from "@/lib/party";
+import { checkDelivery } from "@/lib/party";
 import { priceLines } from "@/lib/line-price";
 import { logMrp } from "@/lib/mrp";
-import { checkBulkKg, checkFillGrams, checkMrp, checkQuantity, lineTotal, orderTotals, rupeesToPaise } from "@/lib/pricing";
+import { checkBulkKg, checkFillGrams, checkMrp, checkQuantity, checkTotal, lineTotal, orderTotals, rupeesToPaise } from "@/lib/pricing";
 import { getSettings } from "@/lib/settings";
-import { moveFile } from "@/lib/storage";
+import { confirmUpload, moveFile } from "@/lib/storage";
+import { cleanText } from "@/lib/validate";
 import { customerCanUpload, isArtworkStage, type ArtworkState, type Status } from "@/lib/workflow";
 
 const Placement = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), scale: z.number().min(0.2).max(2) });
-const Artwork = z.object({ key: z.string(), name: z.string().max(200), mime: z.string(), size: z.number().int().nonnegative() });
+/** A label that was uploaded but isn't on an order yet. What it is and how big is looked up where it is stored. */
+const Label = z.object({ key: z.string().regex(/^tmp\/[\w-]+\/[\w-]+\.(png|jpg|pdf)$/), name: z.string().max(200) });
+/** A group of boxes, each checked by the rules of its form. */
+const Boxes = z.record(z.string(), z.unknown());
+
+/** Said when something arrives that our own pages don't send. */
+const BROKEN = "Part of the order didn’t arrive. Reload the page and try again.";
+const TOO_MANY = `One order can have up to ${MAX_LINES} fruits. Place another order for the rest.`;
+const ACCEPTED = z.literal(true, { message: "Tick the box to accept the order terms" });
 
 const OrderInput = z.object({
   lines: z
@@ -27,22 +39,32 @@ const OrderInput = z.object({
       z.object({
         productId: z.string(),
         pouchId: z.string(),
-        fillGrams: z.number().int().positive(),
-        quantity: z.number().int().positive(),
-        artwork: Artwork.nullable(),
-        mrpPaise: z.number().int().nullable(),
+        fillGrams: z.number(),
+        quantity: z.number(),
+        artwork: Label.nullable(),
+        mrpPaise: z.number().nullable(),
         placement: Placement,
       }),
     )
-    .min(1, "Add at least one line")
-    .max(20),
-  billTo: BillTo,
-  shipTo: ShipTo,
-  notes: z.string().trim().max(1000).optional(),
-  acceptTerms: z.literal(true, { message: "Please accept the order terms" }),
+    .min(1, "Add at least one fruit")
+    .max(MAX_LINES, TOO_MANY),
+  billTo: Boxes,
+  shipTo: Boxes,
+  notes: z.unknown(),
+  acceptTerms: ACCEPTED,
 });
 
-export type PlaceOrderResult = { error: string } | undefined;
+/** Reads what the browser sent, or gives one message for what is wrong with it. */
+function read<T>(schema: z.ZodType<T>, input: unknown): { data: T } | { error: string } {
+  const res = schema.safeParse(input, { error: () => BROKEN });
+  return res.success ? { data: res.data } : { error: res.error.issues[0]?.message ?? BROKEN };
+}
+
+/** A label this person uploaded, checked where it is stored. */
+async function uploadedLabel(label: z.output<typeof Label>, userId: string) {
+  const file = label.key.startsWith(`tmp/${userId}/`) ? await confirmUpload(label.key) : null;
+  return file?.ok ? { ...label, name: cleanText(label.name) || "label", mime: file.mime, size: file.size } : null;
+}
 
 /**
  * Who an order is for. A partner always orders for their own company. The team
@@ -81,14 +103,21 @@ function refreshOrder(orderId: string) {
   revalidatePath(`/admin/orders/${orderId}`);
 }
 
-export async function placeOrder(input: unknown, testCustomerId: string | null = null): Promise<PlaceOrderResult> {
+export async function placeOrder(input: unknown, testCustomerId: string | null = null): Promise<SaveResult> {
   const user = await requireRole("CUSTOMER", "ADMIN", "STAFF");
   const target = orderingFor(user, testCustomerId);
   if ("error" in target) return target;
   const { customerId, isTest } = target;
-  const parsed = OrderInput.safeParse(input);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Something is missing in the order" };
-  const data = parsed.data;
+  const sent = read(OrderInput, input);
+  if ("error" in sent) return sent;
+  const { data } = sent;
+  // The same checks as on the billing and shipping step.
+  const delivery = checkDelivery({ billTo: data.billTo, shipTo: data.shipTo, notes: data.notes });
+  if ("errors" in delivery) {
+    const [[box, message]] = Object.entries(delivery.errors);
+    return { error: `${box.startsWith("bill_") ? "Billing details: " : box.startsWith("ship_") ? "Shipping details: " : ""}${message}` };
+  }
+  const { billTo, shipTo, notes } = delivery.data;
 
   // Never trust prices from the browser: price everything again here.
   const [catalog, customer] = await Promise.all([
@@ -104,6 +133,7 @@ export async function placeOrder(input: unknown, testCustomerId: string | null =
 
   type Checked = {
     l: (typeof data.lines)[number];
+    label: Awaited<ReturnType<typeof uploadedLabel>>;
     product: (typeof catalog.products)[number];
     pouch: (typeof catalog.pouches)[number];
     /** The rate per kg before the order's weight lowered it. */
@@ -119,13 +149,14 @@ export async function placeOrder(input: unknown, testCustomerId: string | null =
     if (qtyErr) return { error: `${product.name} ${pouch.code}: ${qtyErr}` };
     const fillErr = checkFillGrams(l.fillGrams, option.rule);
     if (fillErr) return { error: `${product.name} ${pouch.code}: ${fillErr}` };
-    if (l.artwork && !l.artwork.key.startsWith(`tmp/${user.id}/`)) return { error: "Please upload the label again" };
+    const label = l.artwork && (await uploadedLabel(l.artwork, user.id));
+    if (l.artwork && !label) return { error: `${product.name} ${pouch.code}: the label isn’t there any more. Take this fruit off the order and add it again.` };
     const mrpErr = l.mrpPaise == null ? null : checkMrp(l.mrpPaise);
     if (mrpErr) return { error: `${product.name} ${pouch.code}: ${mrpErr}` };
-    checked.push({ l, product, pouch, usualRatePerKgPaise: option.price.ratePerKgPaise });
+    checked.push({ l, label, product, pouch, usualRatePerKgPaise: option.price.ratePerKgPaise });
   }
   // Priced together: all of a fruit on the order counts towards its weight rates.
-  const prices = priceLines(data.lines, catalog, data.shipTo.state);
+  const prices = priceLines(data.lines, catalog, shipTo.state);
   const lines = checked.map(({ usualRatePerKgPaise, ...line }, i) => ({
     ...line,
     price: prices[i],
@@ -133,6 +164,8 @@ export async function placeOrder(input: unknown, testCustomerId: string | null =
     lineTotalPaise: lineTotal(prices[i].unitPricePaise, line.l.quantity),
   }));
   const totals = orderTotals(lines.map((x) => ({ lineTotalPaise: x.lineTotalPaise, gstBps: x.product.gstBps })));
+  const tooMuch = checkTotal(totals.totalPaise);
+  if (tooMuch) return { error: tooMuch };
 
   const actor = { id: user.id, name: user.name };
   const order = await db.$transaction(async (tx) => {
@@ -147,9 +180,9 @@ export async function placeOrder(input: unknown, testCustomerId: string | null =
         advancePct: term.advancePct,
         creditDays: term.creditDays,
         // `label` keeps older readers of shipTo working.
-        shipTo: { label: data.shipTo.name, ...data.shipTo },
-        billTo: data.billTo,
-        notes: data.notes || null,
+        shipTo: { label: shipTo.name, ...shipTo },
+        billTo,
+        notes: notes || null,
         ...totals,
         placedById: user.id,
         items: {
@@ -190,7 +223,7 @@ export async function placeOrder(input: unknown, testCustomerId: string | null =
 
   // Claim uploaded files, then record them as version 1 of each line's artwork.
   for (const [i, item] of order.items.entries()) {
-    const art = lines[i].l.artwork;
+    const art = lines[i].label;
     if (!art) continue;
     const key = await moveFile(art.key, `artwork/${order.id}`);
     await db.artwork.create({
@@ -215,12 +248,13 @@ export async function placeOrder(input: unknown, testCustomerId: string | null =
 }
 
 /** A partner uploads a new artwork version for one line. The team can do the partner's part on a test order. */
-export async function uploadArtworkVersion(input: unknown): Promise<PlaceOrderResult> {
+export async function uploadArtworkVersion(input: unknown): Promise<SaveResult> {
   const user = await requireRole("CUSTOMER", "ADMIN", "STAFF");
-  const parsed = z.object({ orderItemId: z.string(), artwork: Artwork, placement: Placement }).safeParse(input);
+  const parsed = z.object({ orderItemId: z.string(), artwork: Label, placement: Placement }).safeParse(input);
   if (!parsed.success) return { error: "Please choose a file" };
-  const { orderItemId, artwork, placement } = parsed.data;
-  if (!artwork.key.startsWith(`tmp/${user.id}/`)) return { error: "Please upload the label again" };
+  const { orderItemId, placement } = parsed.data;
+  const artwork = await uploadedLabel(parsed.data.artwork, user.id);
+  if (!artwork) return { error: "Please upload the label again" };
 
   const item = await db.orderItem.findFirst({
     where: { id: orderItemId, order: itemScope(user, true) },
@@ -251,10 +285,11 @@ export async function uploadArtworkVersion(input: unknown): Promise<PlaceOrderRe
   });
   await notifyOrder("artwork.uploaded", item.orderId);
   refreshOrder(item.orderId);
+  return { ok: "Label sent for review" };
 }
 
 /** Sets or changes the MRP on one order line, until production starts. Every change goes in the MRP log. */
-export async function setItemMrp(orderItemId: string, rupees: string): Promise<PlaceOrderResult> {
+export async function setItemMrp(orderItemId: string, rupees: string): Promise<SaveResult> {
   const user = await requireRole("CUSTOMER", "ADMIN", "STAFF");
   const newPaise = rupeesToPaise(String(rupees));
   const err = checkMrp(newPaise);
@@ -269,24 +304,32 @@ export async function setItemMrp(orderItemId: string, rupees: string): Promise<P
     await logMrp(tx, { customerId, orderId, productId, pouchId, productName, pouchCode, fillGrams, isTest, oldPaise, newPaise }, { id: user.id, name: user.name });
   });
   refreshOrder(orderId);
+  // The page shows "Saved" next to the MRP itself.
+  return { ok: "" };
 }
 
 const BulkInput = z.object({
-  lines: z.array(z.object({ productId: z.string(), kg: z.number().int().positive() })).min(1, "Add at least one fruit").max(20),
+  lines: z
+    .array(z.object({ productId: z.string(), kg: z.number() }))
+    .min(1, "Add at least one fruit")
+    .max(MAX_LINES, TOO_MANY)
+    .refine((lines) => new Set(lines.map((l) => l.productId)).size === lines.length, "Each fruit can be on a bulk order once"),
   addressId: z.string().min(1, "Choose a delivery address"),
-  notes: z.string().trim().max(1000).optional(),
-  acceptTerms: z.literal(true, { message: "Please accept the order terms" }),
+  notes: z.unknown(),
+  acceptTerms: ACCEPTED,
 });
 
 /** Bulk (per kg, no label) order. No artwork step, so it starts approved. */
-export async function placeBulkOrder(input: unknown, testCustomerId: string | null = null): Promise<PlaceOrderResult> {
+export async function placeBulkOrder(input: unknown, testCustomerId: string | null = null): Promise<SaveResult> {
   const user = await requireRole("CUSTOMER", "ADMIN", "STAFF");
   const target = orderingFor(user, testCustomerId);
   if ("error" in target) return target;
   const { customerId, isTest } = target;
-  const parsed = BulkInput.safeParse(input);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Something is missing in the order" };
-  const data = parsed.data;
+  const sent = read(BulkInput, input);
+  if ("error" in sent) return sent;
+  const { data } = sent;
+  const extra = FORMS.orderNotes({ notes: data.notes });
+  if ("errors" in extra) return extra;
 
   const [catalog, customer, address, settings] = await Promise.all([
     getCatalog({ customerId }),
@@ -311,6 +354,8 @@ export async function placeBulkOrder(input: unknown, testCustomerId: string | nu
     lines.push({ product, kg: l.kg, rate: product.bulkRatePerKgPaise, lineTotalPaise: lineTotal(product.bulkRatePerKgPaise, l.kg) });
   }
   const totals = orderTotals(lines.map((x) => ({ lineTotalPaise: x.lineTotalPaise, gstBps: x.product.gstBps })));
+  const tooMuch = checkTotal(totals.totalPaise);
+  if (tooMuch) return { error: tooMuch };
   const actor = { id: user.id, name: user.name };
 
   const order = await db.$transaction(async (tx) => {
@@ -327,7 +372,7 @@ export async function placeBulkOrder(input: unknown, testCustomerId: string | nu
         advancePct: term.advancePct,
         creditDays: term.creditDays,
         shipTo: { label: address.label, line1: address.line1, line2: address.line2, city: address.city, state: address.state, pincode: address.pincode, phone: address.phone },
-        notes: data.notes || null,
+        notes: extra.data.notes,
         ...totals,
         placedById: user.id,
         items: {

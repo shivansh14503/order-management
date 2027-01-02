@@ -2,11 +2,11 @@
 
 import { useRef, useState } from "react";
 import { PhotoInput } from "@/components/masters/photo-input";
+import { ErrorFor } from "@/components/ui/form-errors";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { cn } from "@/lib/cn";
 import { DEFAULT_BACK_ZONE, defaultSizeName, defaultZone, displayName, fromInches, toInches, unitLabel, type SizeUnit } from "@/lib/sizes";
 import { moveZone, resizeZone, setZonePart, zoneShape, type Corner, type Zone } from "@/lib/zone";
-
 
 export type PouchFormValue = {
   code: string;
@@ -63,12 +63,12 @@ export function PouchShapeFields({ value, photoUrl, backPhotoUrl }: { value: Pou
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
       <div className="flex flex-col gap-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid items-start gap-3 sm:grid-cols-3">
           <Label text={`Width (${unitLabel(unit)})`}>
-            <Input name="width" inputMode="decimal" value={width} onChange={(e) => setWidth(e.target.value)} required />
+            <Input name="width" inputMode="decimal" value={width} onChange={(e) => setWidth(e.target.value)} />
           </Label>
           <Label text={`Height (${unitLabel(unit)})`}>
-            <Input name="height" inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} required />
+            <Input name="height" inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} />
           </Label>
           <Label text="Measured in">
             <Select name="unit" value={unit} onChange={(e) => setUnit(e.target.value as SizeUnit)}>
@@ -77,7 +77,7 @@ export function PouchShapeFields({ value, photoUrl, backPhotoUrl }: { value: Pou
             </Select>
           </Label>
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid items-start gap-3 sm:grid-cols-2">
           <Label text="Name (leave empty to use the size)">
             <Input name="code" defaultValue={value.code} maxLength={40} placeholder={sized ? `${w}x${h}${unit === "CM" ? " cm" : ""}` : "4x6"} />
           </Label>
@@ -90,12 +90,12 @@ export function PouchShapeFields({ value, photoUrl, backPhotoUrl }: { value: Pou
           <p className="font-display text-base" aria-hidden>
             Label that goes on this pouch
           </p>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid items-start gap-3 sm:grid-cols-3">
             <Label text={`Label width (${unitLabel(labelUnit)})`}>
-              <Input name="labelWidth" inputMode="decimal" value={labelWidth} onChange={(e) => changeLabel(() => setLabelWidth(e.target.value))} required />
+              <Input name="labelWidth" inputMode="decimal" value={labelWidth} onChange={(e) => changeLabel(() => setLabelWidth(e.target.value))} />
             </Label>
             <Label text={`Label height (${unitLabel(labelUnit)})`}>
-              <Input name="labelHeight" inputMode="decimal" value={labelHeight} onChange={(e) => changeLabel(() => setLabelHeight(e.target.value))} required />
+              <Input name="labelHeight" inputMode="decimal" value={labelHeight} onChange={(e) => changeLabel(() => setLabelHeight(e.target.value))} />
             </Label>
             <Label text="Measured in">
               <Select name="labelUnit" value={labelUnit} onChange={(e) => changeLabel(() => setLabelUnit(e.target.value as SizeUnit))}>
@@ -110,7 +110,7 @@ export function PouchShapeFields({ value, photoUrl, backPhotoUrl }: { value: Pou
         </fieldset>
         <ZoneInputs
           title="Label area on the front (% of the pouch)"
-          names={["zoneX", "zoneY", "zoneW", "zoneH"]}
+          name="zone"
           zone={shown}
           shape={shape}
           onChange={setZone}
@@ -119,7 +119,7 @@ export function PouchShapeFields({ value, photoUrl, backPhotoUrl }: { value: Pou
         />
         <ZoneInputs
           title="Details and MRP area on the back (% of the pouch)"
-          names={["backZoneX", "backZoneY", "backZoneW", "backZoneH"]}
+          name="backZone"
           zone={backZone}
           shape={null}
           onChange={setBackZone}
@@ -161,7 +161,7 @@ export function PouchShapeFields({ value, photoUrl, backPhotoUrl }: { value: Pou
 
 function ZoneInputs({
   title,
-  names,
+  name,
   zone,
   shape,
   onChange,
@@ -169,7 +169,7 @@ function ZoneInputs({
   resetText,
 }: {
   title: string;
-  names: [string, string, string, string];
+  name: "zone" | "backZone";
   zone: Zone;
   /** The shape to keep (see zoneShape), or null when width and height are free. */
   shape: number | null;
@@ -183,6 +183,8 @@ function ZoneInputs({
     ["w", "Width"],
     ["h", "Height"],
   ] as const;
+  /** zoneX, zoneY, zoneW, zoneH. */
+  const field = (k: keyof Zone) => name + k.toUpperCase();
   // What is being typed, so a field can be emptied or hold "12." before it's a number.
   const [draft, setDraft] = useState<{ part: keyof Zone; text: string } | null>(null);
   const setPart = (k: keyof Zone, raw: string) => {
@@ -195,10 +197,10 @@ function ZoneInputs({
     <fieldset className="flex flex-col gap-2">
       <legend className="px-1 text-xs uppercase tracking-[1px] text-ink/70">{title}</legend>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {parts.map(([k, text], i) => (
+        {parts.map(([k, text]) => (
           <Label key={k} text={text}>
             <Input
-              data-testid={names[i]}
+              data-testid={field(k)}
               inputMode="decimal"
               value={draft?.part === k ? draft.text : pct(zone[k])}
               onChange={(e) => setPart(k, e.target.value)}
@@ -208,9 +210,10 @@ function ZoneInputs({
         ))}
       </div>
       {/* Saved unrounded: rounded values can add up to just over 100% and be refused. */}
-      {parts.map(([k], i) => (
-        <input key={k} type="hidden" name={names[i]} value={(zone[k] * 100).toFixed(4)} />
+      {parts.map(([k]) => (
+        <input key={k} type="hidden" name={field(k)} value={(zone[k] * 100).toFixed(4)} />
       ))}
+      <ErrorFor name={name} />
       {onReset ? (
         <button type="button" className="w-fit text-sm text-ocean underline" onClick={onReset}>
           {resetText}

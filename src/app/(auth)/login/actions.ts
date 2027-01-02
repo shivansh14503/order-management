@@ -1,8 +1,9 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { z } from "zod";
 import { db } from "@/lib/db";
+import { FORMS } from "@/lib/form-checks";
+import { str } from "@/lib/forms";
 import { partnerHome } from "@/lib/onboarding";
 import { DUMMY_HASH, verifyPassword } from "@/lib/password";
 import { areaForPath, canAccessArea, homeForRole, type Role } from "@/lib/roles";
@@ -14,28 +15,12 @@ export type LoginState = {
   email?: string;
 };
 
-const LoginSchema = z.object({
-  email: z.string().trim().toLowerCase().email("Enter a valid email address"),
-  password: z.string().min(1, "Enter your password"),
-  next: z.string().optional(),
-});
-
 const GENERIC_ERROR = "That email and password don't match an active account.";
 
 export async function login(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const parsed = LoginSchema.safeParse({
-    email: formData.get("email"),
-    password: formData.get("password"),
-    next: formData.get("next") ?? undefined,
-  });
-  if (!parsed.success) {
-    const f = parsed.error.flatten().fieldErrors;
-    return {
-      fieldErrors: { email: f.email?.[0], password: f.password?.[0] },
-      email: String(formData.get("email") ?? ""),
-    };
-  }
-  const { email, password, next } = parsed.data;
+  const form = FORMS.login(formData);
+  if ("errors" in form) return { fieldErrors: form.errors, email: str(formData, "email") };
+  const { email, password } = form.data;
 
   const user = await db.user.findUnique({
     where: { email },
@@ -72,12 +57,12 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
 
   // A partner who isn't set up yet always goes to their setup first.
   const home = user.role === "CUSTOMER" && user.customer ? partnerHome({ ...user.customer, mustChangePassword: user.mustChangePassword }) : homeForRole(user.role);
-  redirect(home === homeForRole(user.role) ? (safeNext(next, user.role) ?? home) : home);
+  redirect(home === homeForRole(user.role) ? (safeNext(str(formData, "next"), user.role) ?? home) : home);
 }
 
 /** Only follow `next` to a same-site path in an area this role may enter. */
-function safeNext(next: string | undefined, role: Role) {
-  if (!next || !next.startsWith("/") || next.startsWith("//")) return null;
+function safeNext(next: string, role: Role) {
+  if (!next.startsWith("/") || next.startsWith("//")) return null;
   const area = areaForPath(next);
   return area && canAccessArea(role, area) ? next : null;
 }

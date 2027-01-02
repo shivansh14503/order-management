@@ -31,7 +31,7 @@ export const EVENT_LABEL: Record<NotifyEvent, string> = {
   "partner.fssai_added": "Partner added their FSSAI number",
 };
 
-const TEMPLATE_VARIABLES = [
+export const TEMPLATE_VARIABLES = [
   "order_number",
   "company",
   "total",
@@ -48,6 +48,12 @@ const PARTNER_VARIABLES = ["company", "contact", "note", "portal_link"];
 
 /** What can be inserted in the messages of an event. */
 export const variablesFor = (event: string) => (event.startsWith("partner.") ? PARTNER_VARIABLES : TEMPLATE_VARIABLES);
+
+/** The first {{name}} in a message that its event doesn't have, like a misspelt one. It would leave a gap in what people get. */
+export function unknownVariable(message: string, event: string): string | null {
+  for (const [whole, name] of message.matchAll(/\{\{([^{}]*)\}\}/g)) if (!variablesFor(event).includes(name.trim())) return whole;
+  return null;
+}
 
 export const DEFAULT_TEMPLATES: Default[] = [
   { event: "order.placed", channel: "EMAIL", audience: "CUSTOMER", subject: "SnoBite order {{order_number}} received", body: "Hi {{company}},\n\nThanks for your order {{order_number}}. Total {{total}} (GST added on invoice).\n\nTrack it here: {{order_link}}\n\nTeam SnoBite" },

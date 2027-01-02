@@ -1,4 +1,5 @@
 import type { CatalogOption, CatalogPouch, CatalogProduct } from "@/lib/catalog";
+import { MAX_QTY } from "@/lib/limits";
 import { orderableQty, pricePerPiece, type PieceBreakdown } from "@/lib/pricing";
 import { shippingRateFor, type ShippingSetup } from "@/lib/shipping";
 import { gramsByProduct, ratePerKgAt, volumeTiers, type VolumeInput } from "@/lib/volume";
@@ -73,7 +74,7 @@ export function nextVolumeOffer(lines: OrderLine[], list: PriceList, state?: str
   const otherGrams = gramsByProduct(lines).get(line.productId)! - line.fillGrams * line.quantity;
   for (const { fromGrams } of volumeTiers(volumeInput(product, option))) {
     const quantity = orderableQty(Math.ceil((fromGrams - otherGrams) / line.fillGrams), pouch);
-    if (quantity <= line.quantity) continue;
+    if (quantity <= line.quantity || quantity > MAX_QTY) continue;
     const more = [...lines.slice(0, -1), { ...line, quantity }];
     const then = priceLines(more, list, state);
     const savingPaise = more.reduce((sum, l, i) => (l.productId === line.productId ? sum + (now[i].unitPricePaise - then[i].unitPricePaise) * l.quantity : sum), 0);

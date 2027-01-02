@@ -1,3 +1,6 @@
+import { formatCount, formatPaise } from "@/lib/format";
+import { MAX_AMOUNT, MAX_BULK_KG, MAX_FILL_GRAMS, MAX_QTY } from "@/lib/limits";
+
 /**
  * Costing rules (all money in integer paise).
  *
@@ -55,7 +58,8 @@ export type QuantityRule = { qtyStep: number };
 /** Returns an error message, or null if the quantity is allowed. */
 export function checkQuantity(quantity: number, rule: QuantityRule): string | null {
   if (!Number.isInteger(quantity) || quantity <= 0) return "Enter a whole number of pouches";
-  if (rule.qtyStep > 1 && quantity % rule.qtyStep !== 0) return `Order in multiples of ${rule.qtyStep}`;
+  if (quantity > MAX_QTY) return `That is too many. The most is ${formatCount(MAX_QTY)} pouches at a time.`;
+  if (rule.qtyStep > 1 && quantity % rule.qtyStep !== 0) return `Order in multiples of ${formatCount(rule.qtyStep)}`;
   return null;
 }
 
@@ -71,6 +75,19 @@ export function orderTotals(lines: { lineTotalPaise: number; gstBps: number }[])
   const subtotalPaise = lines.reduce((s, l) => s + l.lineTotalPaise, 0);
   const gstEstimatePaise = lines.reduce((s, l) => s + gstEstimate(l.lineTotalPaise, l.gstBps), 0);
   return { subtotalPaise, gstEstimatePaise, totalPaise: subtotalPaise + gstEstimatePaise };
+}
+
+/** Returns an error message, or null if one order can cost this much. */
+export function checkTotal(totalPaise: number): string | null {
+  if (totalPaise <= MAX_AMOUNT) return null;
+  return `One order can be up to ${formatPaise(MAX_AMOUNT).replace(/\.00$/, "")} with GST. Split it into smaller orders, or message us.`;
+}
+
+/** Said when a payment is more than what is still due, which is mostly a slipped digit. Up to a rupee is rounding. */
+export function overDue(amountPaise: number, duePaise: number): string | null {
+  const more = amountPaise - duePaise;
+  if (more <= 100) return null;
+  return duePaise > 0 ? `This is ${formatPaise(more)} more than the ${formatPaise(duePaise)} still due.` : "This order is already paid in full.";
 }
 
 /** Rupees as typed by an admin ("5", "3.50") to paise. Returns null if invalid. */
@@ -100,8 +117,9 @@ export function checkMrp(paise: number | null): string | null {
 /** Bulk lines are whole kilograms at the bulk rate per kg. */
 export function checkBulkKg(kg: number, rule: { minKg: number; stepKg: number }): string | null {
   if (!Number.isInteger(kg) || kg <= 0) return "Enter whole kilograms";
-  if (kg < rule.minKg) return `Minimum ${rule.minKg} kg`;
-  if (rule.stepKg > 1 && kg % rule.stepKg !== 0) return `Order in multiples of ${rule.stepKg} kg`;
+  if (kg < rule.minKg) return `Minimum ${formatCount(rule.minKg)} kg`;
+  if (kg > MAX_BULK_KG) return `That is too much. The most is ${formatCount(MAX_BULK_KG)} kg of one fruit.`;
+  if (rule.stepKg > 1 && kg % rule.stepKg !== 0) return `Order in multiples of ${formatCount(rule.stepKg)} kg`;
   return null;
 }
 
@@ -147,8 +165,6 @@ export function fillForm(fill: Fill | null | undefined): FillForm {
   return { mode: fill.fillMode, grams: text(fill.fillGrams), min: text(fill.minFillGrams), max: text(fill.maxFillGrams), step: text(fill.fillStepGrams) };
 }
 
-const MAX_FILL_GRAMS = 100_000;
-
 /** "15", "15 g" or "1,000" as whole grams, or null. */
 function wholeGrams(input: string): number | null {
   const s = input.trim().replace(/,/g, "").replace(/\s*g$/i, "");
@@ -165,12 +181,12 @@ export function readFill(f: FillForm): { fill: Fill | null } | { error: string }
   if (f.mode === "NONE") return { fill: null };
   if (f.mode === "FIXED") {
     const grams = wholeGrams(f.grams);
-    if (!grams) return { error: "Enter the weight in whole grams" };
+    if (!grams) return { error: `Enter the weight in whole grams, up to ${formatCount(MAX_FILL_GRAMS)}` };
     return { fill: { fillGrams: grams, fillMode: "FIXED", minFillGrams: null, maxFillGrams: null, fillStepGrams: null } };
   }
   const min = wholeGrams(f.min);
   const max = wholeGrams(f.max);
-  if (!min || !max) return { error: "Enter the lightest and the heaviest weight partners can choose, in whole grams" };
+  if (!min || !max) return { error: `Enter the lightest and the heaviest weight partners can choose, in whole grams up to ${formatCount(MAX_FILL_GRAMS)}` };
   const step = f.step.trim() ? wholeGrams(f.step) : (max - min) % 5 === 0 ? 5 : 1;
   if (!step) return { error: "Enter the steps in whole grams, or leave them empty" };
   const wrong = checkFillRange(min, max, step);

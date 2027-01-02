@@ -1,9 +1,13 @@
+"use client";
+
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
+import { useFieldError } from "@/components/ui/form-errors";
 import { cn } from "@/lib/cn";
 
-/** A label above a field, with its error or a hint below. Spread `fieldProps(id, error)` on the field itself. */
-export function Field({ id, label, optional, error, note, className, children }: { id: string; label: string; optional?: boolean; error?: string; note?: ReactNode; className?: string; children: ReactNode }) {
+/** A label above a field. Below it goes what is wrong, or else a hint. Spread `fieldProps(id)` on the field itself. */
+export function Field({ id, label, optional, note, className, children }: { id: string; label: string; optional?: boolean; note?: ReactNode; className?: string; children: ReactNode }) {
+  const { error } = useFieldError(id);
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
       <label htmlFor={id} className="px-1 text-sm">
@@ -11,23 +15,12 @@ export function Field({ id, label, optional, error, note, className, children }:
         {optional ? <span className="text-ink/65"> (optional)</span> : null}
       </label>
       {children}
-      {error ? (
-        <p id={`${id}-error`} className="px-1 text-sm text-danger">
-          {error}
-        </p>
-      ) : (
-        note
-      )}
+      {error ? null : note}
     </div>
   );
 }
 
-export const fieldProps = (id: string, error?: string) => ({
-  id,
-  "aria-invalid": error ? true : undefined,
-  "aria-describedby": error ? `${id}-error` : undefined,
-  className: cn("w-full min-w-0", error && "border-danger"),
-});
+export const fieldProps = (id: string) => ({ id, name: id, className: "w-full min-w-0" });
 
 export function GoodNote({ children }: { children: ReactNode }) {
   return (

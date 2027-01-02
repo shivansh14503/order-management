@@ -13,6 +13,7 @@ import { cn } from "@/lib/cn";
 import { formatShortDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatRupees } from "@/lib/format";
+import { MAX_TEXT } from "@/lib/limits";
 import { itemsSummary } from "@/lib/order-view";
 import { ORDER_GROUPS, type OrderGroup } from "@/lib/order-groups";
 import { orderFilters, ordersWhere } from "@/lib/admin-queries";
@@ -89,6 +90,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
                 <input
                   name="q"
                   defaultValue={q}
+                  maxLength={MAX_TEXT.medium}
                   placeholder="Search orders"
                   aria-label="Search orders"
                   className="min-h-[45px] w-64 rounded-field border border-ink bg-white pl-10 pr-10 outline-none focus:shadow-focus"
@@ -199,7 +201,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
         <>
           <form className="flex flex-wrap items-center gap-2" action="/admin/orders" role="search">
             <input type="hidden" name="view" value="board" />
-            <input name="q" defaultValue={q} placeholder="Search orders" aria-label="Search orders" className="min-h-[45px] w-64 rounded-field border border-ink bg-white px-4 outline-none focus:shadow-focus" />
+            <input name="q" defaultValue={q} maxLength={MAX_TEXT.medium} placeholder="Search orders" aria-label="Search orders" className="min-h-[45px] w-64 rounded-field border border-ink bg-white px-4 outline-none focus:shadow-focus" />
             <Button type="submit" size="sm" variant="outline">
               Search
             </Button>

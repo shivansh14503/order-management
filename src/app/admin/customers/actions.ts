@@ -4,10 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { back, dateIST, optStr, paise, str } from "@/lib/forms";
-import { PAN_RE } from "@/lib/onboarding";
-import { GSTIN_RE as GSTIN } from "@/lib/party";
-import { readParties, saveParties } from "@/lib/party-save";
+import { FORMS, type FormValues } from "@/lib/form-checks";
+import { back, optStr, saving, str, type SaveResult } from "@/lib/forms";
+import { saveParties } from "@/lib/party-save";
 import { hashPassword } from "@/lib/password";
 
 /** The customer page, on the tab the form was sent from (hidden "tab" field). */
@@ -19,93 +18,68 @@ function customerPath(fd: FormData, id: string) {
 /** revalidatePath takes a path without a query string. */
 const revalidate = (path: string) => revalidatePath(path.split("?")[0]);
 
-function customerFields(fd: FormData, path: string) {
-  const companyName = str(fd, "companyName");
-  if (!companyName) back(path, { error: "Company name is required" });
-  const gstin = optStr(fd, "gstin")?.toUpperCase() ?? null;
-  if (gstin && !GSTIN.test(gstin)) back(path, { error: "That GSTIN doesn't look right (15 characters, like 06ABCDE1234F1Z5)" });
-  const pan = optStr(fd, "pan")?.toUpperCase() ?? null;
-  if (pan && !PAN_RE.test(pan)) back(path, { error: "That PAN doesn't look right (10 characters, like ABCDE1234F)" });
-  const fssaiNumber = optStr(fd, "fssaiNumber");
-  if (fssaiNumber && !/^\d{14}$/.test(fssaiNumber)) back(path, { error: "An FSSAI number has 14 digits" });
-  const limitRaw = str(fd, "creditLimit");
-  const creditLimitPaise = limitRaw ? paise(fd, "creditLimit") : null;
-  if (limitRaw && creditLimitPaise == null) back(path, { error: "Credit limit must be an amount in rupees" });
-  const type = str(fd, "type") === "BULK" ? "BULK" : "WHITE_LABEL";
-  return {
-    companyName,
-    contactName: optStr(fd, "contactName"),
-    email: optStr(fd, "email")?.toLowerCase() ?? null,
-    phone: optStr(fd, "phone"),
-    whatsappOptIn: fd.get("whatsappOptIn") === "on",
-    gstin,
-    pan,
-    fssaiNumber,
-    ...(fssaiNumber ? { hasFssai: true } : {}),
-    type: type as "BULK" | "WHITE_LABEL",
-    paymentTermId: optStr(fd, "paymentTermId"),
-    creditLimitPaise,
-    notes: optStr(fd, "notes"),
-  };
-}
+/** The columns behind the customer form. */
+const columns = ({ creditLimit, ...d }: FormValues<"customer">) => ({ ...d, creditLimitPaise: creditLimit, ...(d.fssaiNumber ? { hasFssai: true } : {}) });
 
-export async function createCustomer(fd: FormData) {
+export async function createCustomer(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN", "STAFF");
-  const data = customerFields(fd, "/admin/customers?add=1");
-  const defaultTerm = data.paymentTermId ? null : await db.paymentTerm.findFirst({ where: { isDefault: true } });
-  const parties = readParties(fd);
-  if ("error" in parties) back("/admin/customers?add=1", { error: parties.error });
-  const c = await db.$transaction(async (tx) => {
-    const created = await tx.customer.create({ data: { ...data, paymentTermId: data.paymentTermId ?? defaultTerm?.id } });
-    await saveParties(tx, created.id, parties);
-    return created;
+  const form = FORMS.newCustomer(fd);
+  if ("errors" in form) return form;
+  const { billing, shipping, ...details } = form.data;
+  const data = columns(details);
+  return saving(async () => {
+    const defaultTerm = data.paymentTermId ? null : await db.paymentTerm.findFirst({ where: { isDefault: true } });
+    const c = await db.$transaction(async (tx) => {
+      const created = await tx.customer.create({ data: { ...data, paymentTermId: data.paymentTermId ?? defaultTerm?.id } });
+      await saveParties(tx, created.id, { billing, shipping });
+      return created;
+    });
+    revalidate("/admin/customers");
+    redirect(`/admin/customers/${c.id}?tab=access&ok=${encodeURIComponent("Customer added. Create their login here.")}`);
   });
-  revalidate("/admin/customers");
-  redirect(`/admin/customers/${c.id}?tab=access&ok=${encodeURIComponent("Customer added. Create their login here.")}`);
 }
 
-export async function updateCustomer(fd: FormData) {
+export async function updateCustomer(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN", "STAFF");
   const id = str(fd, "id");
-  const path = customerPath(fd, id);
-  await db.customer.update({ where: { id }, data: { ...customerFields(fd, path), active: fd.get("active") === "on" } });
-  revalidate(path);
-  back(path, { ok: "Details saved" });
+  const form = FORMS.customer(fd);
+  if ("errors" in form) return form;
+  return saving(async () => {
+    await db.customer.update({ where: { id }, data: { ...columns(form.data), active: fd.get("active") === "on" } });
+    revalidate(`/admin/customers/${id}`);
+    return { ok: "Details saved" };
+  });
 }
 
 /** The customer's bill-to and default ship-to, which checkout starts with. */
-export async function updateParties(fd: FormData) {
+export async function updateParties(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN", "STAFF");
   const customerId = str(fd, "customerId");
-  const path = customerPath(fd, customerId);
-  const parties = readParties(fd);
-  if ("error" in parties) back(path, { error: parties.error });
-  await db.$transaction((tx) => saveParties(tx, customerId, parties));
-  revalidate(path);
-  back(path, { ok: "Bill to and ship to saved" });
+  const form = FORMS.parties(fd);
+  if ("errors" in form) return form;
+  return saving(async () => {
+    await db.$transaction((tx) => saveParties(tx, customerId, form.data));
+    revalidate(`/admin/customers/${customerId}`);
+    return { ok: "Bill to and ship to saved" };
+  });
 }
 
-export async function addAddress(fd: FormData) {
+export async function addAddress(fd: FormData): Promise<SaveResult> {
   const user = await requireRole("ADMIN", "STAFF", "CUSTOMER");
   // Partners can only add to their own company.
   const customerId = user.role === "CUSTOMER" ? user.customer!.id : str(fd, "customerId");
-  const path = user.role === "CUSTOMER" ? "/portal/profile" : customerPath(fd, customerId);
-  const data = {
-    label: str(fd, "label") || "Address",
-    line1: str(fd, "line1"),
-    line2: optStr(fd, "line2"),
-    city: str(fd, "city"),
-    state: str(fd, "state"),
-    pincode: str(fd, "pincode"),
-    phone: optStr(fd, "phone"),
-  };
-  if (!data.line1 || !data.city || !data.state || !/^\d{6}$/.test(data.pincode)) {
-    back(path, { error: "Address needs a street, city, state and a 6-digit PIN code" });
-  }
-  const count = await db.address.count({ where: { customerId, isDefault: true } });
-  await db.address.create({ data: { ...data, customerId, isDefault: count === 0 } });
-  revalidate(path);
-  back(path, { ok: "Address added" });
+  const form = FORMS.address(fd);
+  if ("errors" in form) return form;
+  return saving(async () => {
+    const count = await db.address.count({ where: { customerId, isDefault: true } });
+    await db.address.create({ data: { ...form.data, label: form.data.label ?? "Address", customerId, isDefault: count === 0 } });
+    if (user.role === "CUSTOMER") {
+      revalidate("/portal/profile");
+      back("/portal/profile", { ok: "Address added" });
+    }
+    revalidate(`/admin/customers/${customerId}`);
+    return { ok: "Address added" };
+  });
 }
 
 export async function removeAddress(fd: FormData) {
@@ -117,20 +91,17 @@ export async function removeAddress(fd: FormData) {
   back(path, { ok: "Address removed" });
 }
 
-export async function addSpecialRate(fd: FormData) {
+export async function addSpecialRate(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN");
   const customerId = str(fd, "customerId");
-  const path = customerPath(fd, customerId);
-  const rate = paise(fd, "ratePerKg");
-  const from = dateIST(fd, "effectiveFrom");
-  const to = str(fd, "effectiveTo") ? dateIST(fd, "effectiveTo") : null;
-  if (!rate || !from) back(path, { error: "Special rates need a rate per kg and a start date" });
-  if (to && to <= from) back(path, { error: "The end date must be after the start date" });
-  await db.customerProductRate.create({
-    data: { customerId, productId: str(fd, "productId"), ratePerKgPaise: rate, effectiveFrom: from, effectiveTo: to },
+  const form = FORMS.specialRate(fd);
+  if ("errors" in form) return form;
+  const { ratePerKg, ...data } = form.data;
+  return saving(async () => {
+    await db.customerProductRate.create({ data: { ...data, customerId, ratePerKgPaise: ratePerKg } });
+    revalidate(`/admin/customers/${customerId}`);
+    return { ok: "Special rate saved" };
   });
-  revalidate(path);
-  back(path, { ok: "Special rate saved" });
 }
 
 export async function endSpecialRate(fd: FormData) {
@@ -142,26 +113,21 @@ export async function endSpecialRate(fd: FormData) {
 }
 
 /** Create a login. Used for partner logins (customerId set) and team users. */
-export async function createLogin(fd: FormData) {
+export async function createLogin(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN");
   const customerId = optStr(fd, "customerId");
-  const path = customerId ? customerPath(fd, customerId) : "/admin/settings";
-  const email = str(fd, "email").toLowerCase();
-  const name = str(fd, "name");
-  const password = str(fd, "password");
-  const role = customerId ? "CUSTOMER" : str(fd, "role") === "ADMIN" ? "ADMIN" : "STAFF";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !name) back(path, { error: "Enter a name and a valid email" });
-  if (password.length < 10) back(path, { error: "Passwords need at least 10 characters" });
-  try {
-    await db.user.create({
-      data: { email, name, phone: optStr(fd, "phone"), role, customerId, passwordHash: await hashPassword(password) },
-    });
-  } catch (e) {
-    if ((e as { code?: string }).code === "P2002") back(path, { error: `${email} already has a login` });
-    throw e;
-  }
-  revalidate(path);
-  back(path, { ok: `Login created for ${email}. Share the password with them privately.` });
+  const form = customerId ? FORMS.partnerLogin(fd) : FORMS.teamLogin(fd);
+  if ("errors" in form) return form;
+  const { password, ...login } = form.data;
+  const passwordHash = await hashPassword(password);
+  return saving(
+    async () => {
+      await db.user.create({ data: { role: "CUSTOMER", ...login, customerId, passwordHash } });
+      revalidate(customerId ? `/admin/customers/${customerId}` : "/admin/settings");
+      return { ok: `Login created for ${login.email}. Share the password with them privately.` };
+    },
+    { errors: { email: "That email already has a login" } },
+  );
 }
 
 export async function setLoginActive(fd: FormData) {
@@ -175,13 +141,13 @@ export async function setLoginActive(fd: FormData) {
   back(path, { ok: "Login updated" });
 }
 
-export async function resetPassword(fd: FormData) {
+export async function resetPassword(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN");
-  const id = str(fd, "id");
-  const customerId = optStr(fd, "customerId");
-  const path = customerId ? customerPath(fd, customerId) : "/admin/settings";
-  const password = str(fd, "password");
-  if (password.length < 10) back(path, { error: "Passwords need at least 10 characters" });
-  await db.user.update({ where: { id }, data: { passwordHash: await hashPassword(password) } });
-  back(path, { ok: "Password changed. Share it with them privately." });
+  const form = FORMS.newPassword(fd);
+  if ("errors" in form) return form;
+  const passwordHash = await hashPassword(form.data.password);
+  return saving(async () => {
+    await db.user.update({ where: { id: str(fd, "id") }, data: { passwordHash } });
+    return { ok: "Password changed. Share it with them privately." };
+  });
 }

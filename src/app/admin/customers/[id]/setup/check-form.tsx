@@ -2,10 +2,12 @@
 
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
+import { SaveError, SaveForm } from "@/components/admin/save-form";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Select } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { cn } from "@/lib/cn";
+import { MAX_TEXT } from "@/lib/limits";
 import { approvePartner, askForFix } from "../../setup-actions";
 
 type Verdict = "GOOD" | "FIX" | "";
@@ -27,6 +29,17 @@ export function CheckForm({ id, start, terms, defaults, approved, left, right }:
   const set = (item: string, mark: Partial<Mark>) => setMarks((was) => ({ ...was, [item]: { ...was[item], ...mark } }));
   const fixes = Object.values(marks).filter((m) => m.verdict === "FIX");
   const silent = fixes.some((m) => !m.note.trim());
+  const all = (
+    <>
+      <input type="hidden" name="id" value={id} />
+      {Object.entries(marks).map(([item, m]) => (
+        <span key={item} className="hidden">
+          <input type="hidden" name={`check_${item}`} value={m.verdict} />
+          <input type="hidden" name={`note_${item}`} value={m.verdict === "FIX" ? m.note : ""} />
+        </span>
+      ))}
+    </>
+  );
 
   return (
     <CheckContext value={{ marks, set }}>
@@ -34,50 +47,50 @@ export function CheckForm({ id, start, terms, defaults, approved, left, right }:
         <div className="flex min-w-0 flex-col gap-5">{left}</div>
         <div className="flex min-w-0 flex-col gap-5">
           <LeafCard tone="mint">
-            <form action={fixes.length ? askForFix : approvePartner} className="flex flex-col gap-4">
-              <input type="hidden" name="id" value={id} />
-              {Object.entries(marks).map(([item, m]) => (
-                <span key={item} className="hidden">
-                  <input type="hidden" name={`check_${item}`} value={m.verdict} />
-                  <input type="hidden" name={`note_${item}`} value={m.verdict === "FIX" ? m.note : ""} />
-                </span>
-              ))}
-              {fixes.length ? (
-                <>
-                  <CardTitle>Send it back</CardTitle>
-                  <p className="text-[15px]">
-                    {fixes.length === 1 ? "1 item needs a fix." : `${fixes.length} items need a fix.`} They get your notes, and only redo what you marked.
-                  </p>
-                  {silent ? <p className="text-sm">Write what to fix on each marked item first.</p> : null}
-                  <Submit disabled={silent}>Ask for the fix</Submit>
-                </>
-              ) : (
-                <>
-                  <CardTitle>{approved ? "Finish the check" : "Approve this partner"}</CardTitle>
-                  <p className="text-[15px]">{approved ? "They can already order. Approve once everything looks good." : "They can order as soon as you approve."}</p>
-                  <Label text="Customer type">
-                    <Select name="type" defaultValue={defaults.type}>
-                      <option value="WHITE_LABEL">White label</option>
-                      <option value="BULK">Bulk (per kg)</option>
-                    </Select>
-                  </Label>
-                  <Label text="Payment term">
-                    <Select name="paymentTermId" defaultValue={defaults.paymentTermId}>
-                      <option value="">Default term</option>
-                      {terms.map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Label>
-                  <Label text="Credit limit (₹, optional)">
-                    <Input name="creditLimit" inputMode="decimal" pattern="[0-9,]+([.][0-9]{1,2})?" title="An amount in rupees" defaultValue={defaults.creditLimit} />
-                  </Label>
-                  <Submit>{approved ? "Approve" : "Approve and open ordering"}</Submit>
-                </>
-              )}
-            </form>
+            {fixes.length ? (
+              <form action={askForFix} className="flex flex-col gap-4">
+                {all}
+                <CardTitle>Send it back</CardTitle>
+                <p className="text-[15px]">
+                  {fixes.length === 1 ? "1 item needs a fix." : `${fixes.length} items need a fix.`} They get your notes, and only redo what you marked.
+                </p>
+                {silent ? <p className="text-sm">Write what to fix on each marked item first.</p> : null}
+                <AskButton disabled={silent} />
+              </form>
+            ) : (
+              <SaveForm check="approve" action={approvePartner} className="flex flex-col gap-4">
+                {({ pending, error }) => (
+                  <>
+                    {all}
+                    <CardTitle>{approved ? "Finish the check" : "Approve this partner"}</CardTitle>
+                    <p className="text-[15px]">{approved ? "They can already order. Approve once everything looks good." : "They can order as soon as you approve."}</p>
+                    <Label text="Customer type">
+                      <Select name="type" defaultValue={defaults.type}>
+                        <option value="WHITE_LABEL">White label</option>
+                        <option value="BULK">Bulk (per kg)</option>
+                      </Select>
+                    </Label>
+                    <Label text="Payment term">
+                      <Select name="paymentTermId" defaultValue={defaults.paymentTermId}>
+                        <option value="">Default term</option>
+                        {terms.map((t) => (
+                          <option key={t.id} value={t.id}>
+                            {t.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </Label>
+                    <Label text="Credit limit (₹, optional)">
+                      <Input name="creditLimit" inputMode="decimal" defaultValue={defaults.creditLimit} />
+                    </Label>
+                    {error ? <SaveError>{error}</SaveError> : null}
+                    <Button type="submit" disabled={pending} className={wide}>
+                      {pending ? WAIT : approved ? "Approve" : "Approve and open ordering"}
+                    </Button>
+                  </>
+                )}
+              </SaveForm>
+            )}
           </LeafCard>
           {right}
         </div>
@@ -86,11 +99,14 @@ export function CheckForm({ id, start, terms, defaults, approved, left, right }:
   );
 }
 
-function Submit({ children, disabled }: { children: ReactNode; disabled?: boolean }) {
+const WAIT = "One moment…";
+const wide = "w-full px-4";
+
+function AskButton({ disabled }: { disabled: boolean }) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" disabled={pending || disabled} className="w-full px-4">
-      {pending ? "One moment…" : children}
+    <Button type="submit" disabled={pending || disabled} className={wide}>
+      {pending ? WAIT : "Ask for the fix"}
     </Button>
   );
 }
@@ -128,7 +144,7 @@ export function CheckItem({ item, title, detail, was }: { item: string; title: s
           <textarea
             rows={2}
             value={note}
-            maxLength={500}
+            maxLength={MAX_TEXT.comment}
             onChange={(e) => set(item, { note: e.target.value })}
             placeholder="They see this message"
             className="min-h-[70px] w-full rounded-[20px] border border-ink bg-white px-[18px] py-3 text-[15px] outline-none focus:shadow-focus"

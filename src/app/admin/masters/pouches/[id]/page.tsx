@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SaveForm } from "@/components/admin/save-form";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,10 +7,11 @@ import { PouchShapeFields } from "@/components/masters/pouch-form";
 import { pouchBackImageSrc, pouchImageSrc } from "@/lib/product-image";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
-import { Input, Label, todayIST } from "@/components/ui/inputs";
+import { Beside, Input, Label } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { requirePageRole } from "@/lib/auth";
+import { todayIST } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { displayName } from "@/lib/sizes";
 import { deletePouch, savePouch } from "../../actions";
@@ -32,7 +34,7 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
       <Link href="/admin/masters?tab=pouches" className="-mt-4 w-fit text-sm text-ocean">
         ← All pouches
       </Link>
-      <form action={savePouch} className="flex flex-col gap-6">
+      <SaveForm check="pouch" action={savePouch} className="flex flex-col gap-6">
         {pouch ? <input type="hidden" name="id" value={pouch.id} /> : null}
         <LeafCard tone="white">
           <CardTitle>Size and label</CardTitle>
@@ -63,18 +65,18 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
           <LeafCard tone="white">
             <CardTitle>Rates</CardTitle>
             <p className="mt-1 text-sm text-ink/70">Per pouch. You can change them later with a start date.</p>
-            <div className="mt-4 flex flex-wrap items-end gap-3">
+            <div className="mt-4 flex flex-wrap items-start gap-3">
               <Label text="Pouch rate (₹)">
-                <Input name="pouchRate" inputMode="decimal" className="w-32" required />
+                <Input name="pouchRate" inputMode="decimal" className="w-32" />
               </Label>
               <Label text="Label rate (₹)">
-                <Input name="labelRate" inputMode="decimal" className="w-32" required />
+                <Input name="labelRate" inputMode="decimal" className="w-32" />
               </Label>
               <Label text="Shipping per pouch (₹)">
-                <Input name="shippingRate" inputMode="decimal" className="w-32" required />
+                <Input name="shippingRate" inputMode="decimal" placeholder="0 = free" className="w-32" />
               </Label>
               <Label text="Rates start">
-                <DateInput name="effectiveFrom" defaultValue={todayIST()} required />
+                <DateInput name="effectiveFrom" defaultValue={todayIST()} />
               </Label>
             </div>
           </LeafCard>
@@ -82,15 +84,15 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
 
         <LeafCard tone="mint">
           <CardTitle>Ordering</CardTitle>
-          <div className="mt-4 flex flex-wrap items-end gap-3">
+          <div className="mt-4 flex flex-wrap items-start gap-3">
             <Label text="Sold in steps of">
-              <Input name="qtyStep" inputMode="numeric" defaultValue={String(pouch?.qtyStep ?? 1)} className="w-28" required />
+              <Input name="qtyStep" inputMode="numeric" defaultValue={String(pouch?.qtyStep ?? 1)} className="w-28" />
             </Label>
-            {/* Order in lists is changed with the arrows on the Pouches tab; a new pouch goes last. */}
-            <input type="hidden" name="sortOrder" value={pouch ? String(pouch.sortOrder) : ""} />
-            <label className="flex items-center gap-2 pb-2 text-sm">
-              <input type="checkbox" name="active" defaultChecked={pouch?.active ?? true} className="size-4 accent-leaf" /> Offered to partners
-            </label>
+            <Beside>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="active" defaultChecked={pouch?.active ?? true} className="size-4 accent-leaf" /> Offered to partners
+              </label>
+            </Beside>
           </div>
           <p className="mt-3 text-sm text-ink/70">
             There is no minimum. With steps of 1 partners can order any number of pouches; steps of 100 allow 100, 200, 300 and so on.
@@ -106,7 +108,7 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
             Cancel
           </ButtonLink>
         </div>
-      </form>
+      </SaveForm>
 
       {pouch ? (
         <LeafCard tone="white">

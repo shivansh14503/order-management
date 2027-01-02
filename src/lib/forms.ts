@@ -1,36 +1,38 @@
 import "server-only";
 import { redirect } from "next/navigation";
-import { rupeesToPaise } from "@/lib/pricing";
+import type { FieldErrors } from "@/lib/form-checks";
+import { cleanText } from "@/lib/validate";
 
-export function str(fd: FormData, key: string): string {
-  const v = fd.get(key);
-  return typeof v === "string" ? v.trim() : "";
+/**
+ * Hidden fields, ids and switches of a form. What someone types is checked by
+ * the form's own rules in lib/form-checks.
+ */
+export const str = (fd: FormData, key: string): string => cleanText(fd.get(key));
+
+export const optStr = (fd: FormData, key: string): string | null => str(fd, key) || null;
+
+/**
+ * What an action returns to a SaveForm, which keeps what was typed: `errors` go
+ * under their fields, `error` by the button. `ok` is the toast; leave it empty
+ * when the page shows the result itself.
+ */
+export type SaveResult = { ok: string } | { error: string } | { errors: FieldErrors };
+
+/**
+ * Runs a save. What only the database knows becomes a message instead of an
+ * error page. `taken` is for a name, a size or an email that is used already.
+ */
+export async function saving<R extends SaveResult>(save: () => Promise<R>, taken: SaveResult = { error: "That already exists" }): Promise<R | SaveResult> {
+  try {
+    return await save();
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    if (code === "P2002") return taken;
+    // Deleted in another tab, or by someone else, while the form was open.
+    if (code === "P2003" || code === "P2025") return { error: "Something you chose was deleted in the meantime. Reload the page and try again." };
+    throw e;
+  }
 }
-
-export function optStr(fd: FormData, key: string): string | null {
-  return str(fd, key) || null;
-}
-
-export function int(fd: FormData, key: string): number | null {
-  const s = str(fd, key).replace(/,/g, "");
-  if (!/^\d+$/.test(s)) return null;
-  return Number(s);
-}
-
-export function paise(fd: FormData, key: string): number | null {
-  return rupeesToPaise(str(fd, key));
-}
-
-/** "2026-12-18" as midnight India time. */
-export function dateIST(fd: FormData, key: string): Date | null {
-  const s = str(fd, key);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
-  const d = new Date(`${s}T00:00:00+05:30`);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-/** What an action returns to a SaveForm, which keeps what was typed when something is wrong. */
-export type SaveResult = { ok: string } | { error: string };
 
 /** Redirect (which scrolls to the top) back to `path` with a message the page shows as a banner. */
 export function back(path: string, msg: { ok?: string; error?: string }): never {

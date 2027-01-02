@@ -91,6 +91,9 @@ describe("nextVolumeOffer", () => {
   it("rounds up to the pouch's steps", () => {
     expect(nextVolumeOffer([line("banana", "small", 500)], priceList({ rates: [from(10, 110_000)], qtyStep: 100 }))?.quantity).toBe(700);
   });
+  it("doesn't suggest more pouches than one line can have", () => {
+    expect(nextVolumeOffer([line("banana", "small", 1)], priceList({ rates: [from(2000, 110_000)] }))).toBeNull(); // 1,33,334 pouches
+  });
   it("offers nothing when shipping eats the saving", () => {
     const rules = [{ id: "r", pouchId: null, zoneId: null, minQty: 600, ratePaise: 400 }];
     expect(nextVolumeOffer([line("banana", "small", 500)], priceList({ rates: [from(10, 110_000)], rules }))).toBeNull();

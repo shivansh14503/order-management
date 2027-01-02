@@ -1,4 +1,6 @@
-import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
+import { Beside, Input, Label, Select, Textarea } from "@/components/ui/inputs";
+import { CodeInput, PhoneInput } from "@/components/ui/limited-input";
+import { MAX_TEXT } from "@/lib/limits";
 
 type Term = { id: string; name: string };
 type Values = {
@@ -19,32 +21,34 @@ type Values = {
 /** Business details fields, shared by the add and edit forms. */
 export function CustomerFields({ terms, v = {} }: { terms: Term[]; v?: Values }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
       <Label text="Company name">
-        <Input name="companyName" defaultValue={v.companyName} required />
+        <Input name="companyName" defaultValue={v.companyName} maxLength={MAX_TEXT.company} />
       </Label>
       <Label text="Contact person">
-        <Input name="contactName" defaultValue={v.contactName ?? ""} />
+        <Input name="contactName" defaultValue={v.contactName ?? ""} maxLength={MAX_TEXT.name} />
       </Label>
       <Label text="GSTIN">
-        <Input name="gstin" defaultValue={v.gstin ?? ""} pattern="[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][0-9A-Za-z][Zz][0-9A-Za-z]" title="15 characters, like 06ABCDE1234F1Z5" className="uppercase" />
+        <CodeInput kind="gstin" name="gstin" defaultValue={v.gstin ?? ""} />
       </Label>
       <Label text="PAN">
-        <Input name="pan" defaultValue={v.pan ?? ""} pattern="[A-Za-z]{5}[0-9]{4}[A-Za-z]" title="10 characters, like ABCDE1234F" className="uppercase" />
+        <CodeInput kind="pan" name="pan" defaultValue={v.pan ?? ""} />
       </Label>
       <Label text="FSSAI number">
-        <Input name="fssaiNumber" defaultValue={v.fssaiNumber ?? ""} inputMode="numeric" pattern="[0-9]{14}" title="14 digits" />
+        <CodeInput kind="fssai" name="fssaiNumber" defaultValue={v.fssaiNumber ?? ""} />
       </Label>
       <Label text="Email for alerts">
-        <Input name="email" type="email" defaultValue={v.email ?? ""} />
+        <Input name="email" type="email" defaultValue={v.email ?? ""} maxLength={MAX_TEXT.email} />
       </Label>
       <Label text="Phone / WhatsApp">
-        <Input name="phone" defaultValue={v.phone ?? ""} placeholder="+91" />
+        <PhoneInput name="phone" defaultValue={v.phone ?? ""} />
       </Label>
-      <label className="flex items-center gap-2 self-end pb-2 text-sm">
-        <input type="checkbox" name="whatsappOptIn" defaultChecked={v.whatsappOptIn} className="size-4 accent-leaf" />
-        Agreed to WhatsApp alerts
-      </label>
+      <Beside>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="whatsappOptIn" defaultChecked={v.whatsappOptIn} className="size-4 accent-leaf" />
+          Agreed to WhatsApp alerts
+        </label>
+      </Beside>
       <Label text="Customer type">
         <Select name="type" defaultValue={v.type ?? "WHITE_LABEL"}>
           <option value="WHITE_LABEL">White label</option>
@@ -62,7 +66,7 @@ export function CustomerFields({ terms, v = {} }: { terms: Term[]; v?: Values })
         </Select>
       </Label>
       <Label text="Credit limit (₹, credit terms only)">
-        <Input name="creditLimit" inputMode="decimal" pattern="[0-9,]+([.][0-9]{1,2})?" title="An amount in rupees" defaultValue={v.creditLimitPaise != null ? String(v.creditLimitPaise / 100) : ""} />
+        <Input name="creditLimit" inputMode="decimal" defaultValue={v.creditLimitPaise != null ? String(v.creditLimitPaise / 100) : ""} />
       </Label>
       <Label text="Internal notes" className="sm:col-span-2 lg:col-span-3">
         <Textarea name="notes" defaultValue={v.notes ?? ""} />

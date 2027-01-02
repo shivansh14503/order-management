@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 import { requireSetupPartner } from "@/lib/auth";
-import { todayIST } from "@/components/ui/inputs";
 import { db } from "@/lib/db";
+import { wrong, type FieldErrors } from "@/lib/field-checks";
+import { FORMS } from "@/lib/form-checks";
+import { back, type SaveResult } from "@/lib/forms";
 import { notifyPartner } from "@/lib/notify";
 import {
   checkCompany,
@@ -17,7 +19,6 @@ import {
   fssaiKind,
   MAX_EXTRA_FILES,
   pickValues,
-  type CompanyField,
 } from "@/lib/onboarding";
 import { getSetup, logSetup, markFixed, mayEdit, type SetupData } from "@/lib/onboarding-data";
 import { attachFile, dropFiles, UploadedFileInput } from "@/lib/partner-files";
@@ -47,14 +48,12 @@ function draftWith(setup: SetupData, step: "company" | "fssai", values: Record<s
 }
 
 /** The first login of an invited partner: their own password replaces the temporary one. */
-export async function choosePassword(_prev: { error?: string }, fd: FormData): Promise<{ error?: string }> {
+export async function choosePassword(fd: FormData): Promise<SaveResult> {
   const user = await requireSetupPartner({ choosingPassword: true });
   if (!user.mustChangePassword) redirect("/onboarding");
-  const password = String(fd.get("password") ?? "");
-  if (password.length < 10) return { error: "Use at least 10 characters" };
-  if (password.length > 72) return { error: "Use at most 72 characters" };
-  if (password !== String(fd.get("again") ?? "")) return { error: "The two passwords don't match" };
-  const passwordHash = await hashPassword(password);
+  const form = FORMS.choosePassword(fd);
+  if ("errors" in form) return form;
+  const passwordHash = await hashPassword(form.data.password);
   await db.$transaction(async (tx) => {
     await tx.user.update({ where: { id: user.id }, data: { passwordHash, mustChangePassword: false } });
     const first = await tx.customer.updateMany({ where: { id: user.customer.id, onboarding: "INVITED" }, data: { onboarding: "FILLING" } });
@@ -71,9 +70,10 @@ export async function saveDraft(step: "company" | "fssai", input: unknown): Prom
   await db.customer.update({ where: { id }, data: { setupDraft: draftWith(setup, step === "company" ? "company" : "fssai", values) } });
 }
 
-export type CompanyResult = { errors: Partial<Record<CompanyField, string>> } | { error: string };
+/** Saving a step goes on to the next page; only a problem comes back. */
+export type StepResult = { errors: FieldErrors } | { error: string };
 
-export async function saveCompany(input: unknown): Promise<CompanyResult> {
+export async function saveCompany(input: unknown): Promise<StepResult> {
   const { setup, id, filling } = await mine();
   if (!mayEdit(setup, "company")) return { error: NOT_NOW };
   const values = pickValues(input, COMPANY_FIELDS);
@@ -136,18 +136,16 @@ export async function finishDocuments(): Promise<Problem> {
   redirect("/onboarding/fssai");
 }
 
-export type FssaiResult = { errors: Partial<Record<"number" | "validUntil" | "certificate", string>> } | { error: string };
-
-export async function saveFssai(input: unknown): Promise<FssaiResult> {
+export async function saveFssai(input: unknown): Promise<StepResult> {
   const { setup, id, filling } = await mine();
   if (!mayEdit(setup, FSSAI_FILE)) return { error: NOT_NOW };
   const values = pickValues(input, FSSAI_FIELDS);
-  const res = checkFssai(values, todayIST());
+  const res = checkFssai(values);
   const certificates = setup.customer.documents.filter((d) => d.kind === FSSAI_FILE);
-  const errors = "errors" in res ? res.errors : res.data.hasFssai && !certificates.length ? { certificate: "Attach the certificate to continue" } : null;
-  if (errors || "errors" in res) {
+  const noFile: FieldErrors = values.hasFssai !== "no" && !certificates.length ? { certificate: "Attach the certificate" } : {};
+  if ("errors" in res || noFile.certificate) {
     await db.customer.update({ where: { id }, data: { setupDraft: draftWith(setup, "fssai", values) } });
-    return { errors: errors ?? {} };
+    return { errors: { ...wrong(res), ...noFile } };
   }
   const { hasFssai, fssaiNumber, validUntil } = res.data;
   await db.$transaction(async (tx) => {
@@ -156,7 +154,7 @@ export async function saveFssai(input: unknown): Promise<FssaiResult> {
       data: {
         hasFssai,
         fssaiNumber,
-        fssaiValidUntil: validUntil ? new Date(`${validUntil}T00:00:00+05:30`) : null,
+        fssaiValidUntil: validUntil,
         setupStep: 4,
         setupDraft: draftWith(setup, "fssai", undefined),
       },
@@ -195,22 +193,20 @@ export async function sendDetails(agreed: boolean): Promise<Problem> {
 }
 
 /** A partner who said "not yet" adds their FSSAI number from their profile, once they are ordering. */
-export async function addFssaiLater(input: unknown, certificate: unknown): Promise<FssaiResult | { ok: true }> {
+export async function addFssaiLater(input: unknown, certificate: unknown): Promise<StepResult> {
   const { user, setup, id } = await mine();
   if (!user.customer.portalOpen || setup.customer.fssaiNumber) return { error: "Your FSSAI number is already saved. Message us on WhatsApp to change it." };
-  const res = checkFssai({ ...pickValues(input, FSSAI_FIELDS), hasFssai: "yes" }, todayIST());
+  const res = checkFssai({ ...pickValues(input, FSSAI_FIELDS), hasFssai: "yes" });
   const file = UploadedFileInput.safeParse(certificate);
-  if ("errors" in res || !file.success) {
-    return { errors: { ...("errors" in res ? res.errors : {}), ...(file.success ? {} : { certificate: "Attach the certificate" }) } };
-  }
+  if ("errors" in res || !file.success) return { errors: { ...wrong(res), ...(file.success ? {} : { certificate: "Attach the certificate" }) } };
   const { fssaiNumber, validUntil } = res.data;
   const attached = await attachFile({ customerId: id, userId: user.id, kind: FSSAI_FILE, label: "FSSAI certificate", file: file.data });
   if (attached?.error) return { error: attached.error };
   await db.$transaction(async (tx) => {
-    await tx.customer.update({ where: { id }, data: { hasFssai: true, fssaiNumber, fssaiValidUntil: validUntil ? new Date(`${validUntil}T00:00:00+05:30`) : null } });
+    await tx.customer.update({ where: { id }, data: { hasFssai: true, fssaiNumber, fssaiValidUntil: validUntil } });
     await logSetup(tx, id, `FSSAI number added by ${user.name}`);
   });
   await notifyPartner("partner.fssai_added", id, { note: `${fssaiKind(fssaiNumber!)} ${fssaiNumber}` });
   revalidatePath("/portal", "layout");
-  return { ok: true };
+  back("/portal/profile", { ok: "FSSAI number saved" });
 }

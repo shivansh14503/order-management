@@ -11,6 +11,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { MAX_UPLOAD_BYTES } from "@/lib/limits";
 
 /**
  * File storage for artwork and partner documents, with two drivers picked by STORAGE_DRIVER:
@@ -27,7 +28,6 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
  * "partner/<customerId>/<uuid>.pdf". The bucket stays private.
  */
 
-export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 const SIGNED_URL_SECONDS = 300;
 
 export type FileKind = { mime: "image/png" | "image/jpeg" | "application/pdf"; ext: "png" | "jpg" | "pdf" };
@@ -208,17 +208,17 @@ export async function startDirectUpload(prefix: string, kind: FileKind) {
 }
 
 /**
- * Check a finished direct upload: the bytes must really be the type the key
- * says and within the size limit. A bad file is deleted.
+ * Check an uploaded file where it is stored: the bytes must really be the type
+ * the key says and within the size limit. A bad file is deleted.
  */
-export async function confirmDirectUpload(key: string): Promise<{ ok: true; size: number; mime: FileKind["mime"] } | { ok: false; error: string }> {
+export async function confirmUpload(key: string): Promise<{ ok: true; size: number; mime: FileKind["mime"] } | { ok: false; error: string }> {
   const d = driver();
   const found = await d.head(checkKey(key), 16);
   if (!found) return { ok: false, error: "The upload didn't arrive. Please try again." };
   const kind = sniff(found.first);
   if (!kind || kind.mime !== mimeForKey(key)) {
     await d.remove(key);
-    return { ok: false, error: "Upload a PNG, JPG or PDF file" };
+    return { ok: false, error: "That file can't be opened as a PDF, PNG or JPG. Save it again in one of these formats." };
   }
   if (found.size > MAX_UPLOAD_BYTES) {
     await d.remove(key);

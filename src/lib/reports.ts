@@ -1,11 +1,11 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { FORMS } from "@/lib/form-checks";
 import { monthStartIST } from "@/lib/metrics";
 import type { Status } from "@/lib/workflow";
 
 const ymd = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
 const istDate = (s: string) => new Date(`${s}T00:00:00+05:30`);
-const isYmd = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 export const PENDING_PRODUCTION: Status[] = ["PLACED", "ARTWORK_REVIEW", "CHANGES_REQUESTED", "APPROVED", "IN_PRODUCTION"];
 
@@ -27,9 +27,11 @@ export function quickRanges(now = new Date()) {
   ];
 }
 
+/** The days a report covers, both included. This month, unless the address has two dates that make sense. */
 export function reportRange(sp: Record<string, string | string[] | undefined>) {
-  const fromStr = isYmd(sp.from) ? sp.from : ymd(monthStartIST());
-  const toStr = isYmd(sp.to) ? sp.to : ymd(new Date());
+  const asked = FORMS.reportRange(sp);
+  const { from, to } = "data" in asked ? asked.data : { from: monthStartIST(), to: new Date() };
+  const [fromStr, toStr] = [ymd(from), ymd(to)];
   return { fromStr, toStr, from: istDate(fromStr), to: new Date(istDate(toStr).getTime() + 864e5) };
 }
 

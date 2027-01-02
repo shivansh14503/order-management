@@ -5,12 +5,14 @@ import {
   checkFillRange,
   checkMrp,
   checkQuantity,
+  checkTotal,
   fillForm,
   gstEstimate,
   kgToGrams,
   lineTotal,
   orderableQty,
   orderTotals,
+  overDue,
   pricePerPiece,
   readFill,
   rupeesToPaise,
@@ -73,6 +75,24 @@ describe("GST and totals", () => {
   });
 });
 
+describe("checkTotal", () => {
+  it("keeps an order inside what the database holds", () => {
+    expect(checkTotal(200_00_000_00)).toBeNull();
+    expect(checkTotal(200_00_000_01)).toMatch(/up to ₹2,00,00,000 with GST/);
+  });
+});
+
+describe("overDue", () => {
+  it("lets a payment up to the balance through, and rounding", () => {
+    expect(overDue(500_000, 500_000)).toBeNull();
+    expect(overDue(500_050, 500_000)).toBeNull();
+  });
+  it("says how much more it is", () => {
+    expect(overDue(5_000_000, 500_000)).toBe("This is ₹45,000.00 more than the ₹5,000.00 still due.");
+    expect(overDue(10_000, 0)).toBe("This order is already paid in full.");
+  });
+});
+
 describe("checkQuantity", () => {
   it("has no minimum", () => {
     expect(checkQuantity(1, { qtyStep: 1 })).toBeNull();
@@ -83,6 +103,11 @@ describe("checkQuantity", () => {
     expect(checkQuantity(550, { qtyStep: 100 })).toMatch(/multiples of 100/);
     expect(checkQuantity(0, { qtyStep: 1 })).toMatch(/whole number/);
     expect(checkQuantity(12.5, { qtyStep: 1 })).toMatch(/whole number/);
+    expect(checkQuantity(-10, { qtyStep: 1 })).toMatch(/whole number/);
+  });
+  it("catches a slipped digit", () => {
+    expect(checkQuantity(100_000, { qtyStep: 1 })).toBeNull();
+    expect(checkQuantity(100_001, { qtyStep: 1 })).toMatch(/The most is 1,00,000/);
   });
 });
 
@@ -147,6 +172,7 @@ describe("checkBulkKg", () => {
     expect(checkBulkKg(5, rule)).toMatch(/Minimum 10 kg/);
     expect(checkBulkKg(12, rule)).toMatch(/multiples of 5/);
     expect(checkBulkKg(2.5, rule)).toMatch(/whole/);
+    expect(checkBulkKg(10_005, rule)).toMatch(/The most is 10,000 kg/);
   });
   it("prices 50 kg of Banana at a bulk rate", () => {
     expect(lineTotal(110_000, 50)).toBe(5_500_000); // Rs. 1,100/kg × 50 kg = Rs. 55,000

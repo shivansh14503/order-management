@@ -7,16 +7,18 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
+import { phoneContains, searchText } from "@/lib/admin-queries";
 import { formatShortDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatRupees } from "@/lib/format";
+import { MAX_TEXT } from "@/lib/limits";
 import { SETUP_STATUS } from "@/lib/onboarding";
 
 export const metadata: Metadata = { title: "Search" };
 
 export default async function SearchPage({ searchParams }: PageProps<"/admin/search">) {
   const sp = await searchParams;
-  const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
+  const q = searchText(sp.q);
 
   const contains = { contains: q, mode: "insensitive" as const };
   const [orders, customers] = q
@@ -28,7 +30,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/admin/sea
           include: { customer: { select: { companyName: true } } },
         }),
         db.customer.findMany({
-          where: { OR: [{ companyName: contains }, { contactName: contains }, { email: contains }, { phone: contains }] },
+          where: { OR: [{ companyName: contains }, { contactName: contains }, { email: contains }, ...phoneContains(q)] },
           orderBy: { companyName: "asc" },
           take: 20,
         }),
@@ -48,6 +50,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/admin/sea
           <input
             name="q"
             defaultValue={q}
+            maxLength={MAX_TEXT.medium}
             autoFocus={!q}
             placeholder="Order number or partner"
             aria-label="Search"

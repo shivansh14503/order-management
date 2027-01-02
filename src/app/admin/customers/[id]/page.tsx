@@ -3,29 +3,30 @@ import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Pencil, X } from "lucide-react";
+import { SaveForm } from "@/components/admin/save-form";
 import { AddressForm } from "@/components/customers/address-form";
 import { PartyFields } from "@/components/customers/party-fields";
 import { CustomerFields } from "@/components/customers/customer-form";
+import { NewLoginForm, NewPasswordForm } from "@/components/customers/login-forms";
 import { FileLinks } from "@/components/onboarding/details";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
-import { Input, Label, Select, todayIST } from "@/components/ui/inputs";
+import { Beside, Input, Label, Select } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { TabLinks } from "@/components/ui/tabs";
 import { StatusPill } from "@/components/orders/status-pill";
 import { Table, Td, Th } from "@/components/ui/table";
 import { getCurrentUser } from "@/lib/auth";
-import { formatDay, formatShortDay } from "@/lib/dates";
+import { formatDay, formatShortDay, todayIST } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatPaise, formatRupees } from "@/lib/format";
 import { partyAddresses } from "@/lib/party";
+import { formatPhone } from "@/lib/validate";
 import {
   addSpecialRate,
-  createLogin,
   endSpecialRate,
   removeAddress,
-  resetPassword,
   setLoginActive,
   updateCustomer,
   updateParties,
@@ -156,7 +157,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               <dd className="break-all">{c.email ?? "–"}</dd>
               <dt className="text-ink/60">Phone</dt>
               <dd>
-                {c.phone ?? "–"}
+                {c.phone ? formatPhone(c.phone) : "–"}
                 {c.phone && c.whatsappOptIn ? <span className="ml-2 text-xs text-leaf-deep">WhatsApp alerts on</span> : null}
               </dd>
               <dt className="text-ink/60">GSTIN</dt>
@@ -207,8 +208,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
         <>
       <LeafCard tone="white">
         <CardTitle>Business details</CardTitle>
-        <form action={updateCustomer} className="mt-4 flex flex-col gap-4">
-          {tabField}
+        <SaveForm check="customer" action={updateCustomer} className="mt-4 flex flex-col gap-4">
           <input type="hidden" name="id" value={c.id} />
           <CustomerFields terms={terms} v={c} />
           <label className="flex items-center gap-2 text-sm">
@@ -217,7 +217,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           <Button type="submit" className="w-fit">
             Save details
           </Button>
-        </form>
+        </SaveForm>
       </LeafCard>
         </>
       ) : null}
@@ -254,15 +254,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                     </form>
                     <details>
                       <summary className="cursor-pointer text-sm text-ocean">New password</summary>
-                      <form action={resetPassword} className="mt-2 flex gap-2">
-                        {tabField}
-                        <input type="hidden" name="id" value={u.id} />
-                        <input type="hidden" name="customerId" value={c.id} />
-                        <Input name="password" type="text" minLength={10} placeholder="10+ characters" aria-label="New password" required />
-                        <Button type="submit" size="sm">
-                          Set
-                        </Button>
-                      </form>
+                      <NewPasswordForm userId={u.id} />
                     </details>
                   </span>
                 ) : null}
@@ -270,16 +262,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             ))}
           </ul>
           {isAdmin ? (
-            <form action={createLogin} className="mt-4 grid gap-2 sm:grid-cols-2">
-              {tabField}
-              <input type="hidden" name="customerId" value={c.id} />
-              <Input name="name" placeholder="Name" aria-label="Name" required />
-              <Input name="email" type="email" placeholder="Email" aria-label="Email" required />
-              <Input name="password" type="text" minLength={10} placeholder="Password (10+ characters)" aria-label="Password" required />
-              <Button type="submit" size="sm">
-                Create login
-              </Button>
-            </form>
+            <NewLoginForm customerId={c.id} />
           ) : null}
         </LeafCard>
       </div>
@@ -290,14 +273,13 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
       <LeafCard tone="white">
         <CardTitle>Bill to and ship to</CardTitle>
         <p className="mt-1 text-sm text-ink/70">Filled in for the partner at checkout. They can still change them for one order.</p>
-        <form action={updateParties} className="mt-4 flex flex-col gap-4">
-          {tabField}
+        <SaveForm check="parties" action={updateParties} className="mt-4 flex flex-col gap-4">
           <input type="hidden" name="customerId" value={c.id} />
           <PartyFields key={parties.key} billing={parties.billing} shipping={parties.shipping} same={parties.same} />
           <Button type="submit" className="w-fit">
             Save bill to and ship to
           </Button>
-        </form>
+        </SaveForm>
       </LeafCard>
       <LeafCard tone="white">
         <CardTitle>Other delivery addresses</CardTitle>
@@ -311,7 +293,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
                   {a.line1}
                   {a.line2 ? `, ${a.line2}` : ""}, {a.city}, {a.state} {a.pincode}
                 </span>
-                {a.phone ? <span className="block text-ink/70">{a.phone}</span> : null}
+                {a.phone ? <span className="block text-ink/70">{formatPhone(a.phone)}</span> : null}
               </span>
               <form action={removeAddress}>
                 {tabField}
@@ -324,7 +306,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             </li>
           ))}
         </ul>
-        <AddressForm customerId={c.id} tab={tab} />
+        <AddressForm customerId={c.id} />
       </LeafCard>
         </>
       ) : null}
@@ -370,8 +352,7 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
           </Table>
         ) : null}
         {isAdmin ? (
-          <form action={addSpecialRate} className="mt-4 flex flex-wrap items-end gap-2">
-            {tabField}
+          <SaveForm check="specialRate" action={addSpecialRate} clear className="mt-4 flex flex-wrap items-start gap-2">
             <input type="hidden" name="customerId" value={c.id} />
             <Label text="Product">
               <Select name="productId">
@@ -383,18 +364,20 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
               </Select>
             </Label>
             <Label text="Rate per kg (₹)">
-              <Input name="ratePerKg" inputMode="decimal" className="w-28" required />
+              <Input name="ratePerKg" inputMode="decimal" className="w-28" />
             </Label>
             <Label text="From">
-              <DateInput name="effectiveFrom" defaultValue={todayIST()} required />
+              <DateInput name="effectiveFrom" defaultValue={todayIST()} />
             </Label>
-            <Label text="Until (optional)">
+            <Label text="Last day (optional)">
               <DateInput name="effectiveTo" />
             </Label>
-            <Button type="submit" size="sm">
-              Add special rate
-            </Button>
-          </form>
+            <Beside>
+              <Button type="submit" size="sm">
+                Add special rate
+              </Button>
+            </Beside>
+          </SaveForm>
         ) : null}
       </LeafCard>
         </>

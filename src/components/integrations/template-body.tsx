@@ -43,7 +43,7 @@ export function TemplateBody({ defaultValue, variables, rows, subject }: { defau
     <div className="flex flex-col gap-3">
       <label className="flex flex-col gap-1">
         <span className="px-1 text-[13px] tracking-[0.4px]">Message</span>
-        <Textarea ref={ref} name="body" value={body} onChange={(e) => setBody(e.target.value)} rows={rows} required />
+        <Textarea ref={ref} name="body" value={body} onChange={(e) => setBody(e.target.value)} rows={rows} />
       </label>
       <div>
         <p className="mb-1 px-1 text-[13px]">Click to insert at the cursor</p>

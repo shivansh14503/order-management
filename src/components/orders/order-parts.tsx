@@ -4,6 +4,7 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
 import { formatDay } from "@/lib/dates";
 import { formatCount, formatGrams, formatPaise } from "@/lib/format";
+import { formatPhone } from "@/lib/validate";
 import { STATUS_LABEL, type Status } from "@/lib/workflow";
 
 const TRACK: Status[] = ["PLACED", "ARTWORK_REVIEW", "APPROVED", "IN_PRODUCTION", "PACKED", "DISPATCHED", "DELIVERED"];
@@ -277,7 +278,7 @@ export function Timeline({ events }: { events: { id: string; toStatus: Status; b
 export function ShipTo({ value }: { value: unknown }) {
   const a = (value ?? {}) as Record<string, string | null>;
   return (
-    <address className="not-italic">
+    <address className="not-italic [overflow-wrap:anywhere]">
       <b>{a.name || a.label}</b>
       <br />
       {a.line1}
@@ -287,7 +288,7 @@ export function ShipTo({ value }: { value: unknown }) {
       {a.phone ? (
         <>
           <br />
-          {a.phone}
+          {formatPhone(a.phone)}
         </>
       ) : null}
     </address>

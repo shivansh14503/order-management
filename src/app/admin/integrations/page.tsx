@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import { Mail, MessageCircle, ReceiptIndianRupee } from "lucide-react";
 import Link from "next/link";
 import { InPlaceForm } from "@/components/admin/in-place-form";
+import { SaveForm } from "@/components/admin/save-form";
 import { TemplateBody } from "@/components/integrations/template-body";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { SidePanel } from "@/components/ui/side-panel";
-import { Input, Label, Select } from "@/components/ui/inputs";
+import { Beside, FieldBox, Input, Label, Select } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
+import { PhoneInput } from "@/components/ui/limited-input";
 import { PageHeader } from "@/components/ui/page-header";
 import { TabLinks } from "@/components/ui/tabs";
 import { Table, Td, Th } from "@/components/ui/table";
@@ -14,6 +16,7 @@ import { requirePageRole } from "@/lib/auth";
 import { cn } from "@/lib/cn";
 import { db } from "@/lib/db";
 import { decryptJson } from "@/lib/integrations";
+import { MAX_TEXT } from "@/lib/limits";
 import { EVENT_LABEL, variablesFor, type NotifyEvent } from "@/lib/notify-events";
 import { DEFAULT_TALLY } from "@/lib/tally";
 import { saveIntegration, saveTemplate, testSend, toggleTemplate } from "./actions";
@@ -42,7 +45,7 @@ export default async function IntegrationsPage({ searchParams }: PageProps<"/adm
 function SecretField({ name, label, saved }: { name: string; label: string; saved: boolean }) {
   return (
     <Label text={label}>
-      <Input name={name} type="password" autoComplete="new-password" placeholder={saved ? "Saved (leave blank to keep)" : "Not set"} />
+      <Input name={name} type="password" autoComplete="new-password" placeholder={saved ? "Saved (leave empty to keep it)" : "Not set"} />
     </Label>
   );
 }
@@ -55,7 +58,8 @@ async function Channels() {
   const rows = await db.integration.findMany();
   const get = (k: "EMAIL" | "WHATSAPP" | "TALLY") => {
     const r = rows.find((x) => x.kind === k);
-    return { enabled: r?.enabled ?? false, provider: r?.provider ?? "", s: (r?.settings ?? {}) as Record<string, string>, secrets: decryptJson(r?.secretsEnc ?? null) };
+    // `saved` changes with every save. The boxes for secrets go by it, so that they are empty again after one.
+    return { enabled: r?.enabled ?? false, provider: r?.provider ?? "", s: (r?.settings ?? {}) as Record<string, string>, secrets: decryptJson(r?.secretsEnc ?? null), saved: r?.updatedAt.toISOString() ?? "" };
   };
   const email = get("EMAIL");
   const wa = get("WHATSAPP");
@@ -71,7 +75,7 @@ async function Channels() {
           </CardTitle>
           <OnOff on={email.enabled} />
         </div>
-        <form action={saveIntegration} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <SaveForm check="emailChannel" action={saveIntegration} className="mt-4 grid items-start gap-3 sm:grid-cols-2">
           <input type="hidden" name="kind" value="EMAIL" />
           <Label text="Provider">
             <Select name="provider" defaultValue={email.provider || "smtp"}>
@@ -80,39 +84,43 @@ async function Channels() {
             </Select>
           </Label>
           <Label text="From name">
-            <Input name="fromName" defaultValue={email.s.fromName ?? "SnoBite"} />
+            <Input name="fromName" maxLength={MAX_TEXT.medium} defaultValue={email.s.fromName ?? "SnoBite"} />
           </Label>
           <Label text="From email">
-            <Input name="fromEmail" type="email" defaultValue={email.s.fromEmail ?? ""} />
+            <Input name="fromEmail" type="email" maxLength={MAX_TEXT.email} defaultValue={email.s.fromEmail ?? ""} />
           </Label>
           <Label text="Reply-to">
-            <Input name="replyTo" type="email" defaultValue={email.s.replyTo ?? ""} />
+            <Input name="replyTo" type="email" maxLength={MAX_TEXT.email} defaultValue={email.s.replyTo ?? ""} />
           </Label>
           <Label text="SMTP host">
-            <Input name="host" defaultValue={email.s.host ?? ""} placeholder="smtp.gmail.com" />
+            <Input name="host" maxLength={MAX_TEXT.line} defaultValue={email.s.host ?? ""} placeholder="smtp.gmail.com" />
           </Label>
           <Label text="SMTP port">
-            <Input name="port" defaultValue={email.s.port ?? "587"} />
+            <Input name="port" inputMode="numeric" maxLength={5} defaultValue={email.s.port ?? "587"} />
           </Label>
           <Label text="SMTP user">
-            <Input name="user" defaultValue={email.s.user ?? ""} />
+            <Input name="user" maxLength={MAX_TEXT.line} defaultValue={email.s.user ?? ""} />
           </Label>
-          <SecretField name="password" label="SMTP password" saved={!!email.secrets.password} />
-          <SecretField name="apiKey" label="Resend API key" saved={!!email.secrets.apiKey} />
-          <label className="flex items-center gap-2 self-end pb-2 text-sm">
-            <input type="checkbox" name="enabled" defaultChecked={email.enabled} className="size-4 accent-leaf" /> Send emails
-          </label>
+          <SecretField key={`password ${email.saved}`} name="password" label="SMTP password" saved={!!email.secrets.password} />
+          <SecretField key={`apiKey ${email.saved}`} name="apiKey" label="Resend API key" saved={!!email.secrets.apiKey} />
+          <Beside>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="enabled" defaultChecked={email.enabled} className="size-4 accent-leaf" /> Send emails
+            </label>
+          </Beside>
           <Button type="submit" className="w-fit">
             Save email
           </Button>
-        </form>
-        <form action={testSend} className="mt-4 flex gap-2 border-t border-ink/10 pt-4">
+        </SaveForm>
+        <SaveForm check="testEmail" action={testSend} className="mt-4 flex flex-wrap items-start gap-2 border-t border-ink/10 pt-4">
           <input type="hidden" name="channel" value="EMAIL" />
-          <Input name="to" type="email" placeholder="Send a test to…" aria-label="Test email address" className="flex-1" />
-          <Button type="submit" size="sm" variant="outline">
+          <FieldBox className="flex-1">
+            <Input name="to" type="email" maxLength={MAX_TEXT.email} placeholder="Send a test to…" aria-label="Test email address" />
+          </FieldBox>
+          <Button type="submit" size="sm" variant="outline" className="min-h-[45px]!">
             Test send
           </Button>
-        </form>
+        </SaveForm>
       </LeafCard>
 
       <LeafCard tone="white">
@@ -126,37 +134,40 @@ async function Channels() {
           Meta WhatsApp Cloud API. Every event needs a template approved by Meta: put its name on the event in Message templates. Partners only get
           WhatsApp alerts when they have agreed to them.
         </p>
-        <form action={saveIntegration} className="mt-4 grid gap-3 sm:grid-cols-2">
+        <SaveForm check="whatsappChannel" action={saveIntegration} className="mt-4 grid items-start gap-3 sm:grid-cols-2">
           <input type="hidden" name="kind" value="WHATSAPP" />
-          <input type="hidden" name="provider" value="meta" />
           <Label text="Phone number ID">
-            <Input name="phoneNumberId" defaultValue={wa.s.phoneNumberId ?? ""} />
+            <Input name="phoneNumberId" inputMode="numeric" maxLength={20} defaultValue={wa.s.phoneNumberId ?? ""} />
           </Label>
-          <Label text="Business number">
-            <Input name="businessNumber" defaultValue={wa.s.businessNumber ?? ""} placeholder="+91" />
+          <Label text="Business number (optional)">
+            <PhoneInput name="businessNumber" defaultValue={wa.s.businessNumber ?? ""} />
           </Label>
-          <SecretField name="accessToken" label="Access token" saved={!!wa.secrets.accessToken} />
+          <SecretField key={wa.saved} name="accessToken" label="Access token" saved={!!wa.secrets.accessToken} />
           <Label text="Template language">
-            <Input name="language" defaultValue={wa.s.language ?? "en"} />
+            <Input name="language" maxLength={10} defaultValue={wa.s.language || "en"} />
           </Label>
           <Label text="Template variables, in order" className="sm:col-span-2">
-            <Input name="paramOrder" defaultValue={wa.s.paramOrder ?? "order_number"} placeholder="order_number,company,total" />
+            <Input name="paramOrder" maxLength={MAX_TEXT.line} defaultValue={wa.s.paramOrder || "order_number"} placeholder="order_number,company,total" />
           </Label>
-          <label className="flex items-center gap-2 pb-2 text-sm">
+          <label className="flex min-h-[45px] items-center gap-2 text-sm">
             <input type="checkbox" name="enabled" defaultChecked={wa.enabled} className="size-4 accent-leaf" /> Send WhatsApp messages
           </label>
           <Button type="submit" className="w-fit">
             Save WhatsApp
           </Button>
-        </form>
-        <form action={testSend} className="mt-4 flex flex-wrap gap-2 border-t border-ink/10 pt-4">
+        </SaveForm>
+        <SaveForm check="testWhatsapp" action={testSend} className="mt-4 flex flex-wrap items-start gap-2 border-t border-ink/10 pt-4">
           <input type="hidden" name="channel" value="WHATSAPP" />
-          <Input name="to" placeholder="Phone for a test" aria-label="Test phone" />
-          <Input name="templateName" placeholder="Approved template name" aria-label="Template name" />
-          <Button type="submit" size="sm" variant="outline">
+          <FieldBox className="flex-1">
+            <PhoneInput name="to" placeholder="Phone for a test" aria-label="Test phone" />
+          </FieldBox>
+          <FieldBox className="flex-1">
+            <Input name="templateName" maxLength={MAX_TEXT.line} placeholder="Approved template name" aria-label="Template name" />
+          </FieldBox>
+          <Button type="submit" size="sm" variant="outline" className="min-h-[45px]!">
             Test send
           </Button>
-        </form>
+        </SaveForm>
       </LeafCard>
 
       <LeafCard tone="white" className="xl:col-span-2">
@@ -171,32 +182,31 @@ async function Channels() {
           payment, ready for Gateway of Tally → Import → Vouchers. Ledger names must match your Tally company exactly. The automatic push through an
           office agent comes later.
         </p>
-        <form action={saveIntegration} className="mt-4 grid gap-3 sm:grid-cols-3">
+        <SaveForm check="tallyChannel" action={saveIntegration} className="mt-4 grid items-start gap-3 sm:grid-cols-3">
           <input type="hidden" name="kind" value="TALLY" />
-          <input type="hidden" name="provider" value="xml" />
           <Label text="Tally company name">
-            <Input name="company" defaultValue={t.company} />
+            <Input name="company" maxLength={MAX_TEXT.medium} defaultValue={t.company} />
           </Label>
           <Label text="Sales ledger">
-            <Input name="salesLedger" defaultValue={t.salesLedger} />
+            <Input name="salesLedger" maxLength={MAX_TEXT.medium} defaultValue={t.salesLedger} />
           </Label>
           <Label text="Bank ledger (receipts)">
-            <Input name="bankLedger" defaultValue={t.bankLedger} />
+            <Input name="bankLedger" maxLength={MAX_TEXT.medium} defaultValue={t.bankLedger} />
           </Label>
           <Label text="CGST ledger">
-            <Input name="cgstLedger" defaultValue={t.cgstLedger} />
+            <Input name="cgstLedger" maxLength={MAX_TEXT.medium} defaultValue={t.cgstLedger} />
           </Label>
           <Label text="SGST ledger">
-            <Input name="sgstLedger" defaultValue={t.sgstLedger} />
+            <Input name="sgstLedger" maxLength={MAX_TEXT.medium} defaultValue={t.sgstLedger} />
           </Label>
           <Label text="IGST ledger">
-            <Input name="igstLedger" defaultValue={t.igstLedger} />
+            <Input name="igstLedger" maxLength={MAX_TEXT.medium} defaultValue={t.igstLedger} />
           </Label>
           <input type="hidden" name="enabled" value="on" />
           <Button type="submit" className="w-fit">
             Save Tally ledgers
           </Button>
-        </form>
+        </SaveForm>
       </LeafCard>
     </div>
   );
@@ -267,18 +277,19 @@ async function Templates({ editId }: { editId: string | null }) {
 
       {editing ? (
         <SidePanel title={title(editing)} closeHref="/admin/integrations?tab=templates">
-          <form action={saveTemplate} className="flex flex-col gap-4">
+          <SaveForm key={editing.id} check={editing.channel === "EMAIL" ? "emailTemplate" : "whatsappTemplate"} action={saveTemplate} className="flex flex-col gap-4">
             <input type="hidden" name="id" value={editing.id} />
+            <input type="hidden" name="event" value={editing.event} />
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" name="enabled" defaultChecked={editing.enabled} className="size-4 accent-leaf" /> Send this message
             </label>
             {editing.channel === "EMAIL" ? (
               <Label text="Subject">
-                <Input name="subject" defaultValue={editing.subject ?? ""} />
+                <Input name="subject" maxLength={MAX_TEXT.line} defaultValue={editing.subject ?? ""} />
               </Label>
             ) : (
               <Label text="Approved Meta template name">
-                <Input name="providerName" defaultValue={editing.providerName ?? ""} placeholder="e.g. order_dispatched" />
+                <Input name="providerName" maxLength={MAX_TEXT.line} defaultValue={editing.providerName ?? ""} placeholder="e.g. order_dispatched" />
               </Label>
             )}
             <TemplateBody
@@ -293,7 +304,7 @@ async function Templates({ editId }: { editId: string | null }) {
                 Cancel
               </ButtonLink>
             </div>
-          </form>
+          </SaveForm>
         </SidePanel>
       ) : null}
     </LeafCard>

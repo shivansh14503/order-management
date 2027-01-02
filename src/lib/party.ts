@@ -1,40 +1,32 @@
-import { z } from "zod";
+import { wrong, type Checked, type FieldErrors, type Source } from "@/lib/field-checks";
+import { FORMS, type FormValues } from "@/lib/form-checks";
 
-/** GSTIN: 2-digit state code, PAN, entity number, "Z", check character. */
-export const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/;
-
-const text = (max: number) => z.string().trim().max(max);
-
-const Place = {
-  name: text(120).min(1, "Enter a name"),
-  line1: text(200).min(1, "Enter the address"),
-  line2: text(200).optional().default(""),
-  city: text(80).min(1, "Enter the city"),
-  state: text(80).min(1, "Enter the state"),
-  pincode: z.string().trim().regex(/^\d{6}$/, "Pincode must be 6 digits"),
-  phone: text(20).optional().default(""),
-};
-
-export const BillTo = z.object({
-  ...Place,
-  gstin: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .refine((g) => g === "" || GSTIN_RE.test(g), "That GSTIN doesn't look right (15 characters, like 06ABCDE1234F1Z5)")
-    .optional()
-    .default(""),
-  email: z.union([z.literal(""), z.string().trim().email("Enter a valid billing email")]).optional().default(""),
-});
-
-export const ShipTo = z.object({ ...Place });
-
-export type BillToInput = z.input<typeof BillTo>;
-export type BillToValue = z.output<typeof BillTo>;
-export type ShipToValue = z.output<typeof ShipTo>;
+/** Who an order is billed to and where it goes, as checked by FORMS.billTo and FORMS.shipTo. Empty boxes are "". */
+export type BillToValue = FormValues<"billTo">;
+export type ShipToValue = FormValues<"shipTo">;
 
 export const EMPTY_BILL_TO: BillToValue = { name: "", gstin: "", email: "", line1: "", line2: "", city: "", state: "", pincode: "", phone: "" };
 export const EMPTY_SHIP_TO: ShipToValue = { name: "", line1: "", line2: "", city: "", state: "", pincode: "", phone: "" };
+
+/** The receiver when goods go to the billing address. */
+export const shipToBilling = ({ name, line1, line2, city, state, pincode, phone }: BillToValue): ShipToValue => ({ name, line1, line2, city, state, pincode, phone });
+
+const named = (prefix: string, errors: FieldErrors): FieldErrors => Object.fromEntries(Object.entries(errors).map(([k, message]) => [prefix + k, message]));
+
+/**
+ * The billing and shipping step of an order. What is wrong carries the name of
+ * its box there, like bill_city. With `same`, goods go to the billing address
+ * and there is nothing to check about another one.
+ */
+export function checkDelivery(from: { billTo: Source; shipTo: Source; same?: boolean; notes: unknown }): Checked<{ billTo: BillToValue; shipTo: ShipToValue; notes: string }> {
+  const bill = FORMS.billTo(from.billTo);
+  const ship = from.same ? null : FORMS.shipTo(from.shipTo);
+  const extra = FORMS.orderNotes({ notes: from.notes });
+  if ("errors" in bill || (ship && "errors" in ship) || "errors" in extra) {
+    return { errors: { ...named("bill_", wrong(bill)), ...(ship ? named("ship_", wrong(ship)) : {}), ...wrong(extra) } };
+  }
+  return { data: { billTo: bill.data, shipTo: ship ? ship.data : shipToBilling(bill.data), notes: extra.data.notes ?? "" } };
+}
 
 type AddressFlags = { isDefault: boolean; isBilling: boolean };
 

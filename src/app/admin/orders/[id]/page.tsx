@@ -2,25 +2,28 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArtworkBadge, ArtworkHistory, BillTo, ItemsTable, LatestArtwork, ShipTo, StageTracker, Timeline } from "@/components/orders/order-parts";
+import { SaveForm } from "@/components/admin/save-form";
 import { MrpEditor } from "@/components/orders/mrp-editor";
+import { PaymentForm } from "@/components/orders/payment-form";
 import { ReuploadArtwork } from "@/components/orders/reupload-artwork";
 import { StatusPill } from "@/components/orders/status-pill";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
-import { Input, Label, Select, Textarea, todayIST } from "@/components/ui/inputs";
+import { FieldBox, Input, Label, Textarea } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { CheckCheck } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
-import { formatDay } from "@/lib/dates";
+import { formatDay, todayIST } from "@/lib/dates";
 import { formatCount, formatPaise } from "@/lib/format";
+import { MAX_TEXT } from "@/lib/limits";
 import { getOrderView } from "@/lib/order-view";
 import { outstandingPaise } from "@/lib/orders";
 import { lacksFssai } from "@/lib/onboarding";
 import { getPartnerSetup } from "@/lib/partner-setup";
 import { getSettings, listSetting } from "@/lib/settings";
 import { canCancel, customerCanUpload, dispatchBlocker, isArtworkStage, MANUAL_NEXT, productionBlocker, STATUS_LABEL } from "@/lib/workflow";
-import { advanceStatus, approveAllArtwork, cancelOrder, deleteTestOrder, dispatchOrder, recordPayment, reviewArtwork } from "../actions";
+import { advanceStatus, approveAllArtwork, cancelOrder, deleteTestOrder, dispatchOrder, reviewArtwork } from "../actions";
 
 export const metadata: Metadata = { title: "Order" };
 
@@ -108,13 +111,15 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
                 <div className="flex flex-col gap-5">
                   <div className="flex flex-col gap-4">
                     {latest?.status === "PENDING" ? (
-                      <form action={reviewArtwork} className="flex flex-col gap-3 rounded-field bg-mint-soft p-4">
+                      <SaveForm check="review" action={reviewArtwork} className="flex flex-col gap-3 rounded-field bg-mint-soft p-4">
                         <input type="hidden" name="artworkId" value={latest.id} />
                         <p className="font-display text-lg text-ocean">Review version {latest.version}</p>
                         <a href={`/api/files/${latest.fileKey}`} target="_blank" rel="noreferrer" className="text-sm text-ocean underline">
                           Open the original file
                         </a>
-                        <Textarea name="comment" placeholder="Comment for the partner (needed when asking for changes)" aria-label="Comment" />
+                        <FieldBox>
+                          <Textarea name="comment" placeholder="Comment for the partner (needed when asking for changes)" aria-label="Comment" />
+                        </FieldBox>
                         <div className="flex flex-wrap gap-2">
                           <Button type="submit" name="decision" value="APPROVED">
                             Approve
@@ -123,7 +128,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
                             Request changes
                           </Button>
                         </div>
-                      </form>
+                      </SaveForm>
                     ) : null}
                     <div>
                       <h3 className="mb-2 font-sans text-xs uppercase tracking-[1px] text-ink/70">Versions</h3>
@@ -156,10 +161,12 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
                 <p className="font-display text-xl">Next: {STATUS_LABEL[next]}</p>
                 {prodBlock ? <p className="text-sm text-danger">{prodBlock}</p> : null}
               </div>
-              <form action={advanceStatus} className="flex w-full flex-col gap-3">
+              <SaveForm check="statusNote" action={advanceStatus} clear className="flex w-full flex-col gap-3">
                 <input type="hidden" name="orderId" value={order.id} />
                 <input type="hidden" name="to" value={next} />
-                <Input name="note" placeholder="Note (optional)" aria-label="Note" />
+                <FieldBox>
+                  <Input name="note" placeholder="Note (optional)" aria-label="Note" maxLength={MAX_TEXT.comment} />
+                </FieldBox>
                 {prodBlock ? (
                   <label className="flex items-center gap-2 text-sm">
                     <input type="checkbox" name="override" className="size-4 accent-leaf" /> Start anyway
@@ -168,23 +175,23 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
                 <Button type="submit" className="w-fit">
                   Move to {STATUS_LABEL[next].toLowerCase()}
                 </Button>
-              </form>
+              </SaveForm>
             </LeafCard>
           ) : null}
           {order.status === "PACKED" ? (
             <LeafCard tone="pineapple">
               <CardTitle>Dispatch</CardTitle>
               {dispBlock ? <p className="text-sm text-danger">{dispBlock}</p> : null}
-              <form action={dispatchOrder} className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+              <SaveForm check="dispatch" action={dispatchOrder} className="mt-3 grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-1">
                 <input type="hidden" name="orderId" value={order.id} />
                 <Label text="Courier">
-                  <Input name="courier" required />
+                  <Input name="courier" maxLength={MAX_TEXT.medium} />
                 </Label>
-                <Label text="AWB">
-                  <Input name="awb" />
+                <Label text="AWB (optional)">
+                  <Input name="awb" maxLength={MAX_TEXT.short} />
                 </Label>
-                <Label text="Tracking link">
-                  <Input name="trackingUrl" placeholder="https://" />
+                <Label text="Tracking link (optional)">
+                  <Input name="trackingUrl" inputMode="url" maxLength={MAX_TEXT.link} placeholder="https://" />
                 </Label>
                 <Label text="Dispatched on">
                   <DateInput name="dispatchedAt" defaultValue={todayIST()} className="w-full" />
@@ -197,7 +204,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
                 <Button type="submit" className="w-fit">
                   Mark dispatched
                 </Button>
-              </form>
+              </SaveForm>
             </LeafCard>
           ) : null}
           <LeafCard tone="mint">
@@ -231,20 +238,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
               ))}
             </ul>
             {order.status !== "CANCELLED" ? (
-              <form action={recordPayment} className="mt-4 grid grid-cols-2 gap-2">
-                <input type="hidden" name="orderId" value={order.id} />
-                <Input name="amount" inputMode="decimal" placeholder="Amount ₹" aria-label="Amount" required />
-                <DateInput name="receivedAt" defaultValue={todayIST()} aria-label="Received on" required />
-                <Select name="method" aria-label="Method">
-                  {paymentMethods.map((m) => (
-                    <option key={m}>{m}</option>
-                  ))}
-                </Select>
-                <Input name="reference" placeholder="UTR / reference" aria-label="Reference" />
-                <Button type="submit" size="sm" className="col-span-2">
-                  Record payment
-                </Button>
-              </form>
+              <PaymentForm orderId={order.id} duePaise={order.money.balance} methods={paymentMethods.length ? paymentMethods : ["Not stated"]} today={todayIST()} />
             ) : null}
           </LeafCard>
           <LeafCard tone="white">
@@ -280,13 +274,15 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
             {me?.role === "ADMIN" && canCancel(order.status) ? (
               <details className="mt-4">
                 <summary className="cursor-pointer text-sm text-danger">Cancel this order</summary>
-                <form action={cancelOrder} className="mt-2 flex flex-col gap-2">
+                <SaveForm check="cancelOrder" action={cancelOrder} className="mt-2 flex flex-col gap-2">
                   <input type="hidden" name="orderId" value={order.id} />
-                  <Input name="reason" placeholder="Reason" aria-label="Reason" required />
+                  <FieldBox>
+                    <Input name="reason" placeholder="Reason" aria-label="Reason" maxLength={MAX_TEXT.comment} />
+                  </FieldBox>
                   <Button type="submit" size="sm" variant="outline" className="w-fit">
                     Cancel order
                   </Button>
-                </form>
+                </SaveForm>
               </details>
             ) : null}
           </LeafCard>
