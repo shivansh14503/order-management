@@ -31,11 +31,11 @@ export function PhotoInput({
   useEffect(() => () => (url ? URL.revokeObjectURL(url) : undefined), [url]);
 
   return (
-    <label className={cn("flex flex-col gap-1", className)}>
+    <label className={cn("flex min-w-0 flex-col gap-1", className)}>
       <span className="px-1 text-[13px] tracking-[0.4px] text-ink">{label}</span>
       <span className={cn("flex min-h-[45px] cursor-pointer items-center gap-2 rounded-field border border-dashed px-[15px] text-sm focus-within:shadow-focus", error ? "border-danger" : "border-ink")}>
         <ImageUp className="size-4 shrink-0 text-ocean" aria-hidden />
-        <span className="truncate">{file ?? "Choose a JPG, PNG or WebP (max 4 MB)"}</span>
+        <span className={file ? "truncate" : "min-w-0 py-2"}>{file ?? "Choose a JPG, PNG or WebP (max 4 MB)"}</span>
         <input
           type="file"
           name={name}

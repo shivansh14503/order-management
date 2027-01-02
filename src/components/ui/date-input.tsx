@@ -57,6 +57,7 @@ export function DateInput({
           type="text"
           inputMode="numeric"
           placeholder="dd/mm/yyyy"
+          maxLength={12}
           aria-label={ariaLabel}
           required={required}
           value={text}

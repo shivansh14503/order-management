@@ -3,7 +3,8 @@ import { cn } from "@/lib/cn";
 
 export function Table({ className, ...props }: ComponentProps<"table">) {
   return (
-    <div className="overflow-x-auto">
+    // relative: a header only screen readers get, in a column further right, must not widen the page.
+    <div className="relative overflow-x-auto">
       <table className={cn("w-full border-collapse text-left text-[15px]", className)} {...props} />
     </div>
   );

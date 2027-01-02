@@ -10,6 +10,7 @@ import {
   form,
   fssai,
   gstin,
+  hasText,
   hsn,
   lastDay,
   line,
@@ -431,7 +432,7 @@ export const FORMS = {
   shipTo: form(ORDER_PLACE),
   orderNotes: form({ notes: may(text(MAX_TEXT.note)) }),
   review: form({ decision: oneOf(["APPROVED", "CHANGES_REQUESTED"] as const, "Press Approve or Request changes"), comment: may(text(MAX_TEXT.comment)) }, (d, fail) => {
-    if (d.comment === null && d.decision === "CHANGES_REQUESTED") fail("comment", "Tell the partner what to change");
+    if (d.decision === "CHANGES_REQUESTED" && !hasText(d.comment ?? "")) fail("comment", "Tell the partner what to change");
   }),
   statusNote: form({ note: may(text(MAX_TEXT.comment)) }),
   cancelOrder: form({ reason: need("Give a reason for cancelling", text(MAX_TEXT.comment)) }),

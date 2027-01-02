@@ -189,6 +189,7 @@ describe("the team's order page", () => {
   it("needs a comment when changes are asked for, and a button that was pressed", () => {
     expect(errorsOf(FORMS.review, { decision: "APPROVED" })).toEqual({});
     expect(errorsOf(FORMS.review, { decision: "CHANGES_REQUESTED" })).toEqual({ comment: "Tell the partner what to change" });
+    expect(errorsOf(FORMS.review, { decision: "CHANGES_REQUESTED", comment: "." })).toEqual({ comment: "Tell the partner what to change" });
     expect(Object.keys(errorsOf(FORMS.review, {}))).toEqual(["decision"]);
   });
   it("wants a full tracking link", () => {
@@ -197,6 +198,11 @@ describe("the team's order page", () => {
     expect(says(FORMS.dispatch, dispatch, "trackingUrl", "javascript:alert(1)")).toMatch(/https:/);
     expect(says(FORMS.dispatch, dispatch, "trackingUrl", "www.delhivery.com")).toMatch(/https:/);
     expect(says(FORMS.dispatch, dispatch, "dispatchedAt", "")).toBe("Enter the date it was sent");
+  });
+  it("doesn't take a lone dash for an answer", () => {
+    expect(errorsOf(FORMS.dispatch, { courier: "-", dispatchedAt: "-" })).toEqual({ courier: "Enter the courier", dispatchedAt: "Enter the date it was sent" });
+    expect(errorsOf(FORMS.cancelOrder, { reason: " . " })).toEqual({ reason: "Give a reason for cancelling" });
+    expect(says(FORMS.payment, payment, "amount", "-")).toBe("Enter the amount received");
   });
 });
 

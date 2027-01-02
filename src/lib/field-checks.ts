@@ -51,10 +51,12 @@ export const ok = <T>(value: T): Read<T> => ({ value });
 export const no = (error: string): Read<never> => ({ error });
 export const either = <T>(error: string | null, value: () => T): Read<T> => (error ? no(error) : ok(value()));
 
+/** Whether there is a letter or a digit in it: a lone dash or full stop is no answer. */
+export const hasText = (t: string): boolean => /[\p{L}\p{N}]/u.test(t);
 /** Has to be filled in. `message` shows when it is empty. */
 export const need = <T>(message: string, check: Check<T>): Check<T> => (typed, today) => {
   const text = cleanText(typed);
-  return text ? check(text, today) : no(message);
+  return hasText(text) ? check(text, today) : no(message);
 };
 /** Can be left empty, which gives null. */
 export const may = <T>(check: Check<T>): Check<T | null> => (typed, today) => {
