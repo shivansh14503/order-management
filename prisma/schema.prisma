@@ -262,20 +262,18 @@ enum VolumeRateKind {
   PERCENT_OFF // value = basis points off the rate per kg
 }
 
-// A cheaper rate per kg from a quantity of pouches on one order line. Set by
-// the admin per product. The lowest rate a line qualifies for is used.
+// A cheaper rate per kg from a weight of the product on one order, counted over
+// all its pouch sizes. Set by the admin. The lowest rate the weight qualifies for is used.
 model ProductVolumeRate {
   id        String         @id @default(cuid())
   productId String
   product   Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
-  pouchId   String? // null = any pouch
-  pouch     Pouch?         @relation(fields: [pouchId], references: [id], onDelete: Cascade)
-  minQty    Int
+  minGrams  Int
   kind      VolumeRateKind
   value     Int
   createdAt DateTime       @default(now())
 
-  @@index([productId, minQty])
+  @@index([productId, minGrams])
 }
 
 // Per-kg rate for bulk (loose, no white label) orders.
@@ -347,15 +345,13 @@ model Pouch {
   backZoneY          Float               @default(0.24)
   backZoneW          Float               @default(0.76)
   backZoneH          Float               @default(0.5)
-  minQty             Int                 @default(500)
-  qtyStep            Int                 @default(100)
+  qtyStep            Int                 @default(1) // pouches are ordered in multiples of this; 1 = any number
   sortOrder          Int                 @default(0)
   active             Boolean             @default(true)
   rates              PouchRate[]
   shippingRates      ShippingRate[]
   fills              ProductPouchFill[]
   shippingRules      ShippingRule[]
-  volumeRates        ProductVolumeRate[]
 }
 
 enum SizeUnit {
@@ -544,7 +540,7 @@ model OrderItem {
   labelCode          String?
   fillGrams          Int
   ratePerKgPaise     Int
-  // The rate per kg before a quantity rate lowered it; null when none applied.
+  // The rate per kg before a weight rate lowered it; null when none applied.
   baseRatePerKgPaise Int?
   pouchRatePaise     Int
   labelRatePaise     Int

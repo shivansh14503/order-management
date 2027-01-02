@@ -11,9 +11,9 @@ import { logStatus, nextOrderNumber, syncArtworkStatus } from "@/lib/orders";
 import { lacksFssai } from "@/lib/onboarding";
 import { getPartnerSetup } from "@/lib/partner-setup";
 import { BillTo, ShipTo } from "@/lib/party";
-import { linePrice } from "@/lib/line-price";
+import { priceLines } from "@/lib/line-price";
 import { logMrp } from "@/lib/mrp";
-import { checkBulkKg, checkFillGrams, checkMrp, checkQuantity, lineTotal, orderTotals, rupeesToPaise, type PieceBreakdown } from "@/lib/pricing";
+import { checkBulkKg, checkFillGrams, checkMrp, checkQuantity, lineTotal, orderTotals, rupeesToPaise } from "@/lib/pricing";
 import { getSettings } from "@/lib/settings";
 import { moveFile } from "@/lib/storage";
 import { customerCanUpload, isArtworkStage, type ArtworkState, type Status } from "@/lib/workflow";
@@ -102,16 +102,14 @@ export async function placeOrder(input: unknown, testCustomerId: string | null =
   const term = customer.paymentTerm ?? (await db.paymentTerm.findFirst({ where: { isDefault: true, active: true } }));
   if (!term) return { error: "Your account has no payment term yet. Please contact SnoBite." };
 
-  type Priced = {
+  type Checked = {
     l: (typeof data.lines)[number];
     product: (typeof catalog.products)[number];
     pouch: (typeof catalog.pouches)[number];
-    price: PieceBreakdown;
-    /** The rate per kg before a quantity rate lowered it, if one did. */
-    baseRatePerKgPaise: number | null;
-    lineTotalPaise: number;
+    /** The rate per kg before the order's weight lowered it. */
+    usualRatePerKgPaise: number;
   };
-  const lines: Priced[] = [];
+  const checked: Checked[] = [];
   for (const [i, l] of data.lines.entries()) {
     const product = catalog.products.find((p) => p.id === l.productId);
     const pouch = catalog.pouches.find((p) => p.id === l.pouchId);
@@ -124,10 +122,16 @@ export async function placeOrder(input: unknown, testCustomerId: string | null =
     if (l.artwork && !l.artwork.key.startsWith(`tmp/${user.id}/`)) return { error: "Please upload the label again" };
     const mrpErr = l.mrpPaise == null ? null : checkMrp(l.mrpPaise);
     if (mrpErr) return { error: `${product.name} ${pouch.code}: ${mrpErr}` };
-    const price = linePrice({ fillGrams: l.fillGrams, quantity: l.quantity, state: data.shipTo.state }, { product, option, pouch }, catalog.shipping);
-    const baseRatePerKgPaise = price.ratePerKgPaise < option.price.ratePerKgPaise ? option.price.ratePerKgPaise : null;
-    lines.push({ l, product, pouch, price, baseRatePerKgPaise, lineTotalPaise: lineTotal(price.unitPricePaise, l.quantity) });
+    checked.push({ l, product, pouch, usualRatePerKgPaise: option.price.ratePerKgPaise });
   }
+  // Priced together: all of a fruit on the order counts towards its weight rates.
+  const prices = priceLines(data.lines, catalog, data.shipTo.state);
+  const lines = checked.map(({ usualRatePerKgPaise, ...line }, i) => ({
+    ...line,
+    price: prices[i],
+    baseRatePerKgPaise: prices[i].ratePerKgPaise < usualRatePerKgPaise ? usualRatePerKgPaise : null,
+    lineTotalPaise: lineTotal(prices[i].unitPricePaise, line.l.quantity),
+  }));
   const totals = orderTotals(lines.map((x) => ({ lineTotalPaise: x.lineTotalPaise, gstBps: x.product.gstBps })));
 
   const actor = { id: user.id, name: user.name };

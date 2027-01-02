@@ -49,14 +49,20 @@ export function gstEstimate(lineTotalPaise: number, gstBps: number): number {
   return Math.round((lineTotalPaise * gstBps) / 10_000);
 }
 
-export type QuantityRule = { minQty: number; qtyStep: number };
+/** Pouches are ordered in steps; 1 = any number. */
+export type QuantityRule = { qtyStep: number };
 
 /** Returns an error message, or null if the quantity is allowed. */
 export function checkQuantity(quantity: number, rule: QuantityRule): string | null {
   if (!Number.isInteger(quantity) || quantity <= 0) return "Enter a whole number of pouches";
-  if (quantity < rule.minQty) return `Minimum ${rule.minQty.toLocaleString("en-IN")} pouches`;
   if (rule.qtyStep > 1 && quantity % rule.qtyStep !== 0) return `Order in multiples of ${rule.qtyStep}`;
   return null;
+}
+
+/** The smallest quantity that can be ordered and is at least `wanted`. */
+export function orderableQty(wanted: number, rule: QuantityRule): number {
+  const step = Math.max(1, rule.qtyStep);
+  return Math.max(1, Math.ceil(wanted / step)) * step;
 }
 
 export type OrderTotals = { subtotalPaise: number; gstEstimatePaise: number; totalPaise: number };
@@ -73,6 +79,12 @@ export function rupeesToPaise(input: string): number | null {
   if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
   const [whole, frac = ""] = s.split(".");
   return Number(whole) * 100 + Number(frac.padEnd(2, "0"));
+}
+
+/** Kilograms as typed by an admin ("10", "2.5", "1,000 kg") to grams. Returns null if invalid. */
+export function kgToGrams(input: string): number | null {
+  const s = input.trim().replace(/,/g, "").replace(/\s*kg$/i, "");
+  return /^\d+(\.\d{1,3})?$/.test(s) ? Math.round(Number(s) * 1000) : null;
 }
 
 /** The largest MRP accepted, to catch a slipped digit: Rs. 1,00,000. */
@@ -118,7 +130,53 @@ export function snapFillGrams(grams: number, rule: FillRule): number {
 /** Checks an admin's adjustable-fill settings. Returns an error message or null. */
 export function checkFillRange(minGrams: number, maxGrams: number, stepGrams: number): string | null {
   if (![minGrams, maxGrams, stepGrams].every((n) => Number.isInteger(n) && n > 0)) return "Weights and step must be whole grams above 0";
-  if (minGrams >= maxGrams) return "The maximum weight must be more than the minimum";
-  if ((maxGrams - minGrams) % stepGrams !== 0) return "The range from minimum to maximum must divide evenly by the step";
+  if (minGrams >= maxGrams) return "The heaviest weight must be more than the lightest";
+  if ((maxGrams - minGrams) % stepGrams !== 0) return `Steps of ${stepGrams} g from ${minGrams} g don't land on ${maxGrams} g. Change the steps or the heaviest weight.`;
   return null;
+}
+
+/** How one fruit is sold in one pouch, as typed on the product page. */
+export type FillForm = { mode: "NONE" | "FIXED" | "ADJUSTABLE"; grams: string; min: string; max: string; step: string };
+
+export type Fill = { fillGrams: number; fillMode: "FIXED" | "ADJUSTABLE"; minFillGrams: number | null; maxFillGrams: number | null; fillStepGrams: number | null };
+
+/** A saved fill as the product page shows it; none = not sold in that pouch. */
+export function fillForm(fill: Fill | null | undefined): FillForm {
+  if (!fill) return { mode: "NONE", grams: "", min: "", max: "", step: "" };
+  const text = (n: number | null) => n?.toString() ?? "";
+  return { mode: fill.fillMode, grams: text(fill.fillGrams), min: text(fill.minFillGrams), max: text(fill.maxFillGrams), step: text(fill.fillStepGrams) };
+}
+
+const MAX_FILL_GRAMS = 100_000;
+
+/** "15", "15 g" or "1,000" as whole grams, or null. */
+function wholeGrams(input: string): number | null {
+  const s = input.trim().replace(/,/g, "").replace(/\s*g$/i, "");
+  const n = /^\d+$/.test(s) ? Number(s) : 0;
+  return n > 0 && n <= MAX_FILL_GRAMS ? n : null;
+}
+
+/**
+ * What to save for a fruit in a pouch (null = not sold in it), or what is wrong.
+ * When the partner chooses, only the lightest and heaviest weight are needed:
+ * the steps and where the slider starts have sensible values of their own.
+ */
+export function readFill(f: FillForm): { fill: Fill | null } | { error: string } {
+  if (f.mode === "NONE") return { fill: null };
+  if (f.mode === "FIXED") {
+    const grams = wholeGrams(f.grams);
+    if (!grams) return { error: "Enter the weight in whole grams" };
+    return { fill: { fillGrams: grams, fillMode: "FIXED", minFillGrams: null, maxFillGrams: null, fillStepGrams: null } };
+  }
+  const min = wholeGrams(f.min);
+  const max = wholeGrams(f.max);
+  if (!min || !max) return { error: "Enter the lightest and the heaviest weight partners can choose, in whole grams" };
+  const step = f.step.trim() ? wholeGrams(f.step) : (max - min) % 5 === 0 ? 5 : 1;
+  if (!step) return { error: "Enter the steps in whole grams, or leave them empty" };
+  const wrong = checkFillRange(min, max, step);
+  if (wrong) return { error: wrong };
+  const start = f.grams.trim() ? wholeGrams(f.grams) : min;
+  if (!start) return { error: "Enter the starting weight in whole grams, or leave it empty" };
+  const fillGrams = snapFillGrams(start, { mode: "ADJUSTABLE", minGrams: min, maxGrams: max, stepGrams: step });
+  return { fill: { fillGrams, fillMode: "ADJUSTABLE", minFillGrams: min, maxFillGrams: max, fillStepGrams: step } };
 }

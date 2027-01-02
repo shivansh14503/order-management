@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { showToast } from "@/components/admin/toast";
 
 /**
  * A form for switches and arrows inside a list. The action saves, refreshes the data and
@@ -13,11 +14,7 @@ export function InPlaceForm({ action, children }: { action: (fd: FormData) => Pr
       action={async (fd) => {
         const from = window.location.pathname;
         const ok = await action(fd);
-        if (window.location.pathname !== from) return;
-        const url = new URL(window.location.href);
-        url.searchParams.delete("error");
-        url.searchParams.set("ok", ok);
-        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+        if (window.location.pathname === from) showToast({ ok });
       }}
     >
       {children}

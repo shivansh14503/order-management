@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatCount, formatPaise, formatRupees } from "./format";
+import { formatCount, formatGrams, formatPaise, formatRupees } from "./format";
 
 describe("formatPaise", () => {
   it("uses Indian digit grouping", () => {
@@ -21,6 +21,15 @@ describe("formatPaise", () => {
 describe("formatCount", () => {
   it("groups the Indian way", () => {
     expect(formatCount(1_234_567)).toBe("12,34,567");
+  });
+});
+
+describe("formatGrams", () => {
+  it("shows grams below a kilo and kilos above it", () => {
+    expect(formatGrams(750)).toBe("750 g");
+    expect(formatGrams(1_000)).toBe("1 kg");
+    expect(formatGrams(10_005)).toBe("10.005 kg");
+    expect(formatGrams(150_000_000)).toBe("1,50,000 kg");
   });
 });
 
