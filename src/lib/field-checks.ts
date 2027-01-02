@@ -62,14 +62,18 @@ export const may = <T>(check: Check<T>): Check<T | null> => (typed, today) => {
   return text ? check(text, today) : ok(null);
 };
 
+const TOO_SHORT = "That is too short";
 /** `words`: what to say when there isn't a single letter in it, for names and places. */
 export const text = (max: number, words?: string): Check<string> => (t) => {
   if (t.length > max) return no(tooLong(t.length, max));
-  return words && !/\p{L}/u.test(t) ? no(words) : ok(t);
+  if (words && !/\p{L}/u.test(t)) return no(words);
+  return words && t.length < 2 ? no(TOO_SHORT) : ok(t);
 };
 export const personName = text(MAX_TEXT.name, "Enter a name, not only numbers");
 export const companyName = text(MAX_TEXT.company, "Enter a company name, not only numbers");
 export const line = text(MAX_TEXT.line);
+/** The start of an address: "12" or "x" isn't enough to find it. */
+export const street = (max: number): Check<string> => (t) => (t.length > max ? no(tooLong(t.length, max)) : t.length < 3 ? no("That is too short. Enter the building and the street.") : ok(t));
 export const city = text(MAX_TEXT.city, "Enter the name of the city");
 
 export const tick: Check<boolean> = (t) => ok(t === "on" || t === "true");
@@ -189,8 +193,8 @@ export function both<A, B>(a: FormCheck<A>, b: FormCheck<B>): FormCheck<A & B> {
 /** A photo someone chose: what is wrong with it, if anything. */
 export function checkPhoto(from: Source, key: string, fail: Fail, needed?: string): number {
   const file = from instanceof FormData ? from.get(key) : null;
-  // A file box that was left empty posts a file without a name.
-  if (!(file instanceof File) || (!file.name && !file.size)) {
+  // A file box that was left empty posts an empty file without a name or a type. By the time the server reads it, it is called "undefined".
+  if (!(file instanceof File) || (!file.size && (!file.name || file.type === "application/octet-stream"))) {
     if (needed) fail(key, needed);
     return 0;
   }

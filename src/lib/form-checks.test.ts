@@ -67,6 +67,11 @@ describe("customers", () => {
     expect(data(FORMS.customer, { ...good, creditLimit: "2,00,00,000" }).creditLimit).toBe(2_000_000_000);
     expect(says(FORMS.customer, good, "creditLimit", "20000001")).toBe("That is too high. The most is ₹2,00,00,000.");
   });
+  it("refuses what is too short to be a name or an address", () => {
+    expect(says(FORMS.customer, good, "companyName", "x")).toBe("That is too short");
+    expect(says(FORMS.parties, bill, "bill_line1", "12")).toMatch(/too short/);
+    expect(says(FORMS.parties, bill, "bill_line1", "A-4")).toBeNull();
+  });
   it("checks both addresses, or only one when they are the same", () => {
     expect(data(FORMS.parties, bill)).toMatchObject({ billing: { city: "Gurugram", state: "Haryana", pincode: "122001" }, shipping: null });
     expect(Object.keys(errorsOf(FORMS.parties, { ...bill, shipSame: "", bill_pincode: "012345" }))).toEqual(["bill_pincode", "ship_line1", "ship_city", "ship_state", "ship_pincode"]);
@@ -113,6 +118,13 @@ describe("masters", () => {
     expect(Object.keys(errorsOf(FORMS.product, { name: "Banana", gstPct: "5" }))).toEqual(["image", "ratePerKg", "effectiveFrom"]);
     expect(data(FORMS.product, { id: "p1", name: "Banana", gstPct: "5", hsnCode: "0804 50" })).toMatchObject({ gstPct: 500, hsnCode: "080450", rate: null });
     expect(says(FORMS.product, { id: "p1", name: "Banana", gstPct: "5" }, "gstPct", "50")).toMatch(/0 to 40/);
+  });
+  it("takes a photo box that was left empty for no photo, in the browser and as the server gets it", () => {
+    const saved = { id: "p1", name: "Kiwi", gstPct: "5" };
+    const left = (name: string) => ({ ...saved, image: new File([], name, { type: "application/octet-stream" }) });
+    expect(errorsOf(FORMS.product, left(""))).toEqual({});
+    expect(errorsOf(FORMS.product, left("undefined"))).toEqual({});
+    expect(errorsOf(FORMS.product, { ...saved, image: new File([], "kiwi.jpg", { type: "image/jpeg" }) })).toEqual({ image: "That file is empty. Choose another photo." });
   });
   it("refuses a photo of the wrong type", () => {
     const fields = { id: "p1", name: "Banana", gstPct: "5" };

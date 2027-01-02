@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type ComponentProps } from "react";
+import { useLayoutEffect, useState, type ChangeEvent, type ComponentProps } from "react";
 import { useFieldError } from "@/components/ui/form-errors";
 import { box } from "@/components/ui/inputs";
 import { cn } from "@/lib/cn";
@@ -18,14 +18,11 @@ function useLimited({ value, defaultValue = "", onValueChange }: Held, { clean, 
   const [own, setOwn] = useState(defaultValue);
   const [note, setNote] = useState<string | null>(null);
   const text = value ?? own;
-  // Where the cursor belongs when the box didn't take what was typed.
-  const caret = useRef<{ box: HTMLInputElement; at: number } | null>(null);
-  useEffect(() => {
-    if (!caret.current) return;
-    const { box: el, at } = caret.current;
-    caret.current = null;
-    if (document.activeElement === el) el.setSelectionRange(at, at);
-  });
+  // Where the cursor belongs when the box didn't take what was typed. It is a new object each time, so the box is drawn again even when its text stays the same.
+  const [caret, setCaret] = useState<{ box: HTMLInputElement; at: number } | null>(null);
+  useLayoutEffect(() => {
+    if (caret && document.activeElement === caret.box) caret.box.setSelectionRange(caret.at, caret.at);
+  }, [caret]);
 
   return {
     text,
@@ -38,7 +35,7 @@ function useLimited({ value, defaultValue = "", onValueChange }: Held, { clean, 
         const next = typeLimited(text, typed, max);
         if (next !== el.value) {
           const before = clean(el.value.slice(0, el.selectionStart ?? undefined)).length;
-          caret.current = { box: el, at: Math.max(0, before - Math.max(0, typed.length - next.length)) };
+          setCaret({ box: el, at: Math.max(0, before - Math.max(0, typed.length - next.length)) });
         }
         setNote(next === typed ? null : typed.length === max + 1 ? full : `That had ${typed.length} ${unit}, so it wasn’t added. ${full}`);
         setOwn(next);

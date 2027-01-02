@@ -6,18 +6,31 @@ import { useFieldError } from "@/components/ui/form-errors";
 import { cn } from "@/lib/cn";
 import { formatPhone, isEmail, phoneDigits, phoneError } from "@/lib/validate";
 
-/** What goes in the list: how it is checked before it becomes a chip, and how it is kept and shown. */
-const KINDS = {
-  text: { type: "text", wrong: () => null, keep: (v: string) => v, show: (v: string) => v },
-  email: { type: "email", wrong: (v: string) => (isEmail(v) ? null : "isn’t a full email address, like name@company.com"), keep: (v: string) => v.toLowerCase(), show: (v: string) => v },
-  phone: { type: "tel", wrong: (v: string) => (phoneError(v) ? "isn’t a mobile number with 10 digits" : null), keep: phoneDigits, show: formatPhone },
-} as const;
-
 const split = (text: string) =>
   text
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+
+const same = (v: string) => v;
+const plain = { type: "text", wrong: () => null, keep: same, show: same, clean: same, full: () => null };
+/**
+ * What goes in the list: how it is checked before it becomes a chip, and how it
+ * is kept and shown. `clean` and `full` are for the box itself: which characters
+ * it takes, and what it says when there is no room for more.
+ */
+const KINDS: Record<"text" | "email" | "phone", { type: string; wrong: (v: string) => string | null; keep: (v: string) => string; show: (v: string) => string; clean: (v: string) => string; full: (v: string) => string | null }> = {
+  text: plain,
+  email: { ...plain, type: "email", wrong: (v) => (isEmail(v) ? null : "isn’t a full email address, like name@company.com"), keep: (v) => v.toLowerCase() },
+  phone: {
+    type: "tel",
+    wrong: (v) => (phoneError(v) ? "isn’t a mobile number with 10 digits" : null),
+    keep: phoneDigits,
+    show: formatPhone,
+    clean: (v) => v.replace(/[^\d\s,+().-]/g, ""),
+    full: (v) => (split(v).some((p) => phoneDigits(p).length > 10) ? "A mobile number has only 10 digits" : null),
+  },
+};
 
 /**
  * A list edited as chips: type and press Enter (or comma) to add, click × to
@@ -38,7 +51,7 @@ export function ChipsInput({
   kind?: keyof typeof KINDS;
   "aria-label"?: string;
 }) {
-  const { type, wrong, keep, show } = KINDS[kind];
+  const { type, wrong, keep, show, clean, full } = KINDS[kind];
   const [items, setItems] = useState(() => split(defaultValue).map((v) => (wrong(v) ? v : keep(v))));
   const [draft, setDraft] = useState("");
   const [refused, setRefused] = useState<string>();
@@ -71,8 +84,10 @@ export function ChipsInput({
           aria-label={ariaLabel}
           placeholder={items.length ? "Add another" : placeholder}
           onChange={(e) => {
-            setDraft(e.target.value);
-            setRefused(undefined);
+            const next = clean(e.target.value);
+            const noRoom = next.length > draft.length ? full(next) : null;
+            if (!noRoom) setDraft(next);
+            setRefused(noRoom ?? undefined);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === ",") {

@@ -1,4 +1,4 @@
-import { city, companyName, day, email, form, fssai, gstin, may, need, no, ok, oneOf, pan, personName, phone, pin, state, unused, type Check, type Checked, type FieldErrors } from "@/lib/field-checks";
+import { city, companyName, day, email, form, fssai, gstin, may, need, oneOf, pan, personName, phone, pin, state, street, unused, type Check, type Checked, type FieldErrors } from "@/lib/field-checks";
 import { dropUnseen, FSSAI_LENGTH, panFromGstin, tooLong, yearsOn } from "@/lib/validate";
 
 /**
@@ -134,10 +134,7 @@ export type CompanyData = {
   shipping: PlaceData | null;
 };
 
-const address: Check<string> = (t) => {
-  const length = oneLine(t).length;
-  return length > ADDRESS_MAX ? no(tooLong(length, ADDRESS_MAX)) : ok(t);
-};
+const address: Check<string> = (t, today) => street(ADDRESS_MAX)(oneLine(t), today);
 const PLACE = { name: may(personName), address: need("Enter the address", address), state: need("Choose the state", state), city: need("Enter the city", city), pincode: need("Enter the PIN code", pin) };
 
 function checkPlace(prefix: "bill_" | "ship_", input: Partial<CompanyValues>): Checked<PlaceData> {

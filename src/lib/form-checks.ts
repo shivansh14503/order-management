@@ -31,6 +31,7 @@ import {
   pin,
   rateDay,
   state,
+  street,
   text,
   tick,
   typedIn,
@@ -48,7 +49,7 @@ import { TEMPLATE_VARIABLES, unknownVariable } from "@/lib/notify-events";
 import { kgToGrams, rupeesToPaise } from "@/lib/pricing";
 import { defaultSizeName, toInches, type SizeUnit } from "@/lib/sizes";
 import { INDIAN_STATES } from "@/lib/states";
-import { gstState, kgError, panFromGstin, wholeError, wholeNumber, yearsOn } from "@/lib/validate";
+import { decimalNumber, gstState, kgError, panFromGstin, wholeError, wholeNumber, yearsOn } from "@/lib/validate";
 
 /**
  * The checks of every form, one per form. The browser runs them as someone
@@ -66,7 +67,7 @@ export type { FieldErrors, FormCheck };
 /** An address on a bill or a parcel. `name` may be empty where the page says what is used then. */
 const PLACE = {
   name: may(personName),
-  line1: need("Enter the address", line),
+  line1: need("Enter the address", street(MAX_TEXT.line)),
   line2: may(line),
   city: need("Enter the city", city),
   state: need("Choose the state", state),
@@ -141,8 +142,11 @@ const SIZE_UNITS = ["IN", "CM"] as const;
 const sizeUnit = oneOf<SizeUnit>(SIZE_UNITS, "Choose inches or cm");
 const MAX_INCHES = 60;
 
-/** A side of a pouch or label, in the unit chosen next to it. */
-const side = need("Enter a size above 0", decimal(0.1, MAX_INCHES * 2.54));
+/** A side of a pouch or label, in the unit chosen next to it. How big it can be depends on that unit. */
+const side = need("Enter a size above 0", (t) => {
+  const n = decimalNumber(t);
+  return n == null ? no("Enter a number, like 4 or 4.5") : n < 0.1 ? no("Enter a size above 0") : ok(n);
+});
 
 /** Where the label or the back details go, as a percentage of the pouch. */
 const share = (from: Source, key: string): number | null => {
@@ -399,7 +403,7 @@ export const FORMS = {
   customer,
   newCustomer: both(customer, parties),
   parties,
-  address: form({ label: may(text(MAX_TEXT.short)), line1: need("Enter the street and number", line), line2: PLACE.line2, city: PLACE.city, state: PLACE.state, pincode: PLACE.pincode, phone: PLACE.phone }),
+  address: form({ label: may(text(MAX_TEXT.short)), line1: need("Enter the street and number", street(MAX_TEXT.line)), line2: PLACE.line2, city: PLACE.city, state: PLACE.state, pincode: PLACE.pincode, phone: PLACE.phone }),
   invite: form({
     companyName: need("Enter the company name", companyName),
     contactName: need("Enter the contact person's name", personName),

@@ -56,14 +56,12 @@ export function PartyStep({
             <Field label="Company name">
               <Input name="bill_name" value={billTo.name} onChange={(e) => setBill({ name: e.target.value })} maxLength={MAX_TEXT.company} />
             </Field>
-            <div className="grid items-start gap-3 xl:grid-cols-2">
-              <Field label="GSTIN" optional>
-                <CodeInput kind="gstin" name="bill_gstin" value={billTo.gstin} onValueChange={(gstin) => setBill({ gstin })} />
-              </Field>
-              <Field label="Phone" optional>
-                <PhoneInput name="bill_phone" value={billTo.phone} onValueChange={(phone) => setBill({ phone })} />
-              </Field>
-            </div>
+            <Field label="GSTIN" optional>
+              <CodeInput kind="gstin" name="bill_gstin" value={billTo.gstin} onValueChange={(gstin) => setBill({ gstin })} />
+            </Field>
+            <Field label="Phone" optional>
+              <PhoneInput name="bill_phone" value={billTo.phone} onValueChange={(phone) => setBill({ phone })} />
+            </Field>
             <Field label="Billing email" optional>
               <Input name="bill_email" type="email" value={billTo.email} onChange={(e) => setBill({ email: e.target.value })} maxLength={MAX_TEXT.email} />
             </Field>
