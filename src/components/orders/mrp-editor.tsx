@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { setItemMrp } from "@/app/portal/orders/actions";
 import { useSave } from "@/components/admin/save-form";
@@ -15,7 +14,6 @@ export function MrpEditor({ orderItemId, mrpPaise, canEdit }: { orderItemId: str
   const [wrong, setWrong] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const { save, error, pending } = useSave();
-  const router = useRouter();
   const problemId = useId();
   const problem = wrong ?? error;
 
@@ -30,12 +28,7 @@ export function MrpEditor({ orderItemId, mrpPaise, canEdit }: { orderItemId: str
         setWrong(found);
         setSaved(false);
         if (found) return;
-        save(() => setItemMrp(orderItemId, value), {
-          saved: () => {
-            setSaved(true);
-            router.refresh();
-          },
-        });
+        save(() => setItemMrp(orderItemId, value), { saved: () => setSaved(true) });
       }}
     >
       <span>

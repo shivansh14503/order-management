@@ -16,8 +16,8 @@ import { AddFssai } from "./add-fssai";
 
 export const metadata: Metadata = { title: "Profile" };
 
-export default async function ProfilePage({ searchParams }: PageProps<"/portal/profile">) {
-  const [user, sp] = await Promise.all([requirePartner(), searchParams]);
+export default async function ProfilePage() {
+  const user = await requirePartner();
   const c = await db.customer.findUniqueOrThrow({
     where: { id: user.customer.id },
     include: { addresses: { orderBy: { createdAt: "asc" } }, paymentTerm: true, documents: { orderBy: { createdAt: "asc" } } },
@@ -28,7 +28,7 @@ export default async function ProfilePage({ searchParams }: PageProps<"/portal/p
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-[15px] py-10 md:px-[50px]">
       <h1 className="text-[27px] text-leaf">Profile</h1>
-      <Flash ok={sp.ok} error={sp.error} />
+      <Flash />
       <div className="grid gap-6 lg:grid-cols-2">
         <LeafCard tone="mint">
           <CardTitle>Company</CardTitle>

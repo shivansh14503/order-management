@@ -15,8 +15,8 @@ import { customerCanUpload, isArtworkStage } from "@/lib/workflow";
 
 export const metadata: Metadata = { title: "Order" };
 
-export default async function PortalOrderPage({ params, searchParams }: PageProps<"/portal/orders/[id]">) {
-  const [{ id }, sp, user] = await Promise.all([params, searchParams, requirePartner()]);
+export default async function PortalOrderPage({ params }: PageProps<"/portal/orders/[id]">) {
+  const [{ id }, user] = await Promise.all([params, requirePartner()]);
   const order = await getOrderView(id, user.customer.id);
   if (!order) notFound();
   const cancelled = order.status === "CANCELLED";
@@ -33,7 +33,7 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
       <p className="-mt-4 text-sm text-ink/70">
         Placed {formatDay(order.placedAt)}
       </p>
-      <Flash ok={sp.ok} error={sp.error} />
+      <Flash />
       <StageTracker status={order.status} bulk={order.type === "BULK"} />
 
       {order.items.filter((item) => item.unit === "pcs").map((item) => {
