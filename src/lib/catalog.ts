@@ -34,7 +34,7 @@ export type CatalogPouch = {
   imageUrl: string | null;
   /** The back of the pouch: its photo and where the product details and MRP go. */
   back: { zone: { x: number; y: number; w: number; h: number }; imageUrl: string | null };
-  minQty: number;
+  /** Pouches are ordered in multiples of this; 1 = any number. */
   qtyStep: number;
   pouchRatePaise: number | null;
   labelRatePaise: number | null;
@@ -61,7 +61,7 @@ export type CatalogProduct = {
   bulkRatePerKgPaise: number | null;
   standardRatePerKgPaise: number | null;
   special: boolean;
-  /** Cheaper rates per kg for larger quantities, set by the admin (see lib/volume). */
+  /** Cheaper rates per kg from a weight on one order, set by the admin (see lib/volume). */
   volumeRates: VolumeRate[];
   /** Pouches this product can be ordered in, with the price per piece. */
   options: CatalogOption[];
@@ -88,7 +88,7 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
     db.product.findMany({
       where: activeOnly,
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      include: { rates: true, fills: true, bulkRates: true, volumeRates: { orderBy: { minQty: "asc" } } },
+      include: { rates: true, fills: true, bulkRates: true, volumeRates: { orderBy: { minGrams: "asc" } } },
     }),
     db.pouch.findMany({
       where: activeOnly,
@@ -115,7 +115,6 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
     zone: { x: p.zoneX, y: p.zoneY, w: p.zoneW, h: p.zoneH },
     imageUrl: pouchImageSrc(p),
     back: { zone: { x: p.backZoneX, y: p.backZoneY, w: p.backZoneW, h: p.backZoneH }, imageUrl: pouchBackImageSrc(p) },
-    minQty: p.minQty,
     qtyStep: p.qtyStep,
     pouchRatePaise: rateAt(p.rates, at)?.ratePaise ?? null,
     labelRatePaise: rateAt(p.labelRates, at)?.ratePaise ?? null,
@@ -168,7 +167,7 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
       bulkRatePerKgPaise: rateAt(prod.bulkRates, at)?.ratePerKgPaise ?? null,
       standardRatePerKgPaise: standard,
       special: special != null,
-      volumeRates: prod.volumeRates.map((v) => ({ id: v.id, pouchId: v.pouchId, minQty: v.minQty, kind: v.kind, value: v.value })),
+      volumeRates: prod.volumeRates.map((v) => ({ id: v.id, minGrams: v.minGrams, kind: v.kind, value: v.value })),
       options,
     };
   });

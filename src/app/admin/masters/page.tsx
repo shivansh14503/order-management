@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
 import { AlertTriangle, Pencil, Plus, Zap } from "lucide-react";
+import { SaveForm } from "@/components/admin/save-form";
 import { RateEditor } from "@/components/masters/rate-editor";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
@@ -162,8 +163,8 @@ async function ProductsTab() {
                     label={`${p.name} per kg`}
                     rows={p.rates.map((r) => ({ id: r.id, amount: r.ratePerKgPaise, effectiveFrom: r.effectiveFrom }))}
                   />
-                  <Link href={`/admin/masters/products/${p.id}#quantity-rates`} className="mt-1 block text-sm text-ocean">
-                    {p._count.volumeRates ? `${p._count.volumeRates} quantity rate${p._count.volumeRates === 1 ? "" : "s"}` : "Add a quantity rate"}
+                  <Link href={`/admin/masters/products/${p.id}#special-rates`} className="mt-1 block text-sm text-ocean">
+                    {p._count.volumeRates ? `${p._count.volumeRates} special rate${p._count.volumeRates === 1 ? "" : "s"} by weight` : "Add a special rate by weight"}
                   </Link>
                 </Td>
                 <Td className="w-64">
@@ -193,7 +194,7 @@ async function ProductsTab() {
 
       <LeafCard tone="mint" id="add" className="scroll-mt-6">
         <CardTitle>Add a product</CardTitle>
-        <form action={saveProduct} className="mt-4 flex flex-wrap items-end gap-3">
+        <SaveForm action={saveProduct} className="mt-4 flex flex-wrap items-end gap-3">
           <Label text="Name">
             <Input name="name" required className="w-40" />
           </Label>
@@ -212,7 +213,7 @@ async function ProductsTab() {
           <PhotoInput label="Photo" required className="w-72" />
           <input type="hidden" name="active" value="on" />
           <Button type="submit">Add product</Button>
-        </form>
+        </SaveForm>
         <p className="mt-2 text-sm text-ink/70">Next you choose which pouches it is sold in and how many grams go in each.</p>
       </LeafCard>
     </>
@@ -273,8 +274,7 @@ async function PouchesTab() {
                 <RateEditor kind="label" id={p.id} tab="pouches" label={`${p.code} label`} rows={p.labelRates.map((r) => ({ id: r.id, amount: r.ratePaise, effectiveFrom: r.effectiveFrom }))} />
               </Td>
               <Td>
-                Min {p.minQty.toLocaleString("en-IN")}
-                <span className="block text-xs text-ink/60">in steps of {p.qtyStep.toLocaleString("en-IN")}</span>
+                {p.qtyStep > 1 ? `In steps of ${p.qtyStep.toLocaleString("en-IN")}` : "Any quantity"}
               </Td>
               <Td>
                 {p._count.fills} fruit{p._count.fills === 1 ? "" : "s"}
@@ -464,10 +464,10 @@ async function FillsTab() {
     <LeafCard tone="mint">
       <CardTitle>Fill weight per pouch</CardTitle>
       <p className="mt-1 text-sm">
-        Grams of fruit in each pouch, for every fruit at once. Leave a cell empty to not sell that fruit in that pouch. To let partners choose the weight for one fruit
-        only, open the fruit under Products.
+        Grams of fruit in each pouch, for every fruit at once. Leave a cell empty to not sell that fruit in that pouch. To let partners choose the weight, open the
+        fruit under Products.
       </p>
-      <form action={saveFills} className="mt-4 flex flex-col gap-4">
+      <SaveForm action={saveFills} className="mt-4 flex flex-col gap-4">
         <div className="leaf bg-white p-4">
           <Table>
             <thead>
@@ -492,21 +492,25 @@ async function FillsTab() {
                     const f = fillOf(prod.id, pouch.id);
                     return (
                       <Td key={pouch.id} className="text-center">
-                        <span className="inline-flex items-center gap-1">
-                          <Input
-                            name={`fill:${prod.id}:${pouch.id}`}
-                            defaultValue={f?.fillGrams.toString() ?? ""}
-                            inputMode="numeric"
-                            aria-label={`${prod.name} grams in ${pouch.code}`}
-                            className="w-20 text-center"
-                          />
-                          g
-                        </span>
                         {f?.fillMode === "ADJUSTABLE" ? (
-                          <span className="block text-xs text-ink/60">
-                            partner chooses {f.minFillGrams}–{f.maxFillGrams} g; this is the start
+                          <>
+                            {f.minFillGrams}–{f.maxFillGrams} g
+                            <Link href={`/admin/masters/products/${prod.id}#pouch-sizes`} className="block text-xs text-ocean underline">
+                              Partner chooses
+                            </Link>
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center gap-1">
+                            <Input
+                              name={`fill:${prod.id}:${pouch.id}`}
+                              defaultValue={f?.fillGrams.toString() ?? ""}
+                              inputMode="numeric"
+                              aria-label={`${prod.name} grams in ${pouch.code}`}
+                              className="w-20 text-center"
+                            />
+                            g
                           </span>
-                        ) : null}
+                        )}
                       </Td>
                     );
                   })}
@@ -518,7 +522,7 @@ async function FillsTab() {
         <Button type="submit" className="w-fit">
           Save fill weights
         </Button>
-      </form>
+      </SaveForm>
     </LeafCard>
   );
 }
@@ -597,7 +601,7 @@ async function PriceCheck() {
         <Zap className="size-5 text-leaf-deep" aria-hidden /> Price per piece today
       </h2>
       <p className="text-sm text-ink/70">
-        Standard price for small orders, before any quantity rate, from today&apos;s rates, before GST. Click a price to see how it is made up
+        Standard price for small orders, before any special rate by weight, from today&apos;s rates, before GST. Click a price to see how it is made up
         {catalog.shipping.rules.length ? ". Shipping rules can change the shipping part for some orders" : ""}.
       </p>
       <div className="leaf mt-4 overflow-x-auto bg-white p-4">

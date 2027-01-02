@@ -83,11 +83,8 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
         <LeafCard tone="mint">
           <CardTitle>Ordering</CardTitle>
           <div className="mt-4 flex flex-wrap items-end gap-3">
-            <Label text="Minimum quantity">
-              <Input name="minQty" inputMode="numeric" defaultValue={String(pouch?.minQty ?? 500)} className="w-28" required />
-            </Label>
-            <Label text="In steps of">
-              <Input name="qtyStep" inputMode="numeric" defaultValue={String(pouch?.qtyStep ?? 100)} className="w-28" required />
+            <Label text="Sold in steps of">
+              <Input name="qtyStep" inputMode="numeric" defaultValue={String(pouch?.qtyStep ?? 1)} className="w-28" required />
             </Label>
             {/* Order in lists is changed with the arrows on the Pouches tab; a new pouch goes last. */}
             <input type="hidden" name="sortOrder" value={pouch ? String(pouch.sortOrder) : ""} />
@@ -95,7 +92,10 @@ export default async function PouchPage({ params }: PageProps<"/admin/masters/po
               <input type="checkbox" name="active" defaultChecked={pouch?.active ?? true} className="size-4 accent-leaf" /> Offered to partners
             </label>
           </div>
-          <p className="mt-6 text-sm text-ink/70">
+          <p className="mt-3 text-sm text-ink/70">
+            There is no minimum. With steps of 1 partners can order any number of pouches; steps of 100 allow 100, 200, 300 and so on.
+          </p>
+          <p className="mt-2 text-sm text-ink/70">
             Fill weights and whether partners can choose the weight are set per fruit, on each product&apos;s page.
           </p>
         </LeafCard>

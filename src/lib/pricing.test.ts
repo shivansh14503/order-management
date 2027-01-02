@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { checkBulkKg, checkMrp, checkFillGrams, checkFillRange, snapFillGrams, checkQuantity, gstEstimate, lineTotal, orderTotals, pricePerPiece, rupeesToPaise } from "./pricing";
+import {
+  checkBulkKg,
+  checkFillGrams,
+  checkFillRange,
+  checkMrp,
+  checkQuantity,
+  fillForm,
+  gstEstimate,
+  kgToGrams,
+  lineTotal,
+  orderableQty,
+  orderTotals,
+  pricePerPiece,
+  readFill,
+  rupeesToPaise,
+  snapFillGrams,
+  type FillForm,
+} from "./pricing";
 
 // The Banana example from the build plan: Rs. 1,200 / kg.
 const banana = 120_000;
@@ -57,16 +74,40 @@ describe("GST and totals", () => {
 });
 
 describe("checkQuantity", () => {
-  const rule = { minQty: 500, qtyStep: 100 };
-  it("accepts allowed quantities", () => {
-    expect(checkQuantity(500, rule)).toBeNull();
-    expect(checkQuantity(2000, rule)).toBeNull();
+  it("has no minimum", () => {
+    expect(checkQuantity(1, { qtyStep: 1 })).toBeNull();
+    expect(checkQuantity(499, { qtyStep: 1 })).toBeNull();
+    expect(checkQuantity(100, { qtyStep: 100 })).toBeNull();
   });
   it("explains what's wrong", () => {
-    expect(checkQuantity(400, rule)).toMatch(/Minimum 500/);
-    expect(checkQuantity(550, rule)).toMatch(/multiples of 100/);
-    expect(checkQuantity(0, rule)).toMatch(/whole number/);
-    expect(checkQuantity(12.5, rule)).toMatch(/whole number/);
+    expect(checkQuantity(550, { qtyStep: 100 })).toMatch(/multiples of 100/);
+    expect(checkQuantity(0, { qtyStep: 1 })).toMatch(/whole number/);
+    expect(checkQuantity(12.5, { qtyStep: 1 })).toMatch(/whole number/);
+  });
+});
+
+describe("orderableQty", () => {
+  it("is the quantity itself when there are no steps, and at least one pouch", () => {
+    expect(orderableQty(667, { qtyStep: 1 })).toBe(667);
+    expect(orderableQty(0, { qtyStep: 1 })).toBe(1);
+    expect(orderableQty(-5, { qtyStep: 1 })).toBe(1);
+  });
+  it("rounds up to the steps", () => {
+    expect(orderableQty(1, { qtyStep: 100 })).toBe(100);
+    expect(orderableQty(667, { qtyStep: 100 })).toBe(700);
+    expect(orderableQty(700, { qtyStep: 100 })).toBe(700);
+  });
+});
+
+describe("kgToGrams", () => {
+  it("parses what admins type", () => {
+    expect(kgToGrams("10")).toBe(10_000);
+    expect(kgToGrams(" 2.5 ")).toBe(2_500);
+    expect(kgToGrams("10.005")).toBe(10_005);
+    expect(kgToGrams("1,000 kg")).toBe(1_000_000);
+  });
+  it("rejects junk and parts of a gram", () => {
+    for (const s of ["", "abc", "-1", "1.2345", "10 g"]) expect(kgToGrams(s)).toBeNull();
   });
 });
 
@@ -153,7 +194,42 @@ describe("adjustable fill weight", () => {
   it("checks the admin's range settings", () => {
     expect(checkFillRange(15, 40, 5)).toBeNull();
     expect(checkFillRange(40, 15, 5)).toMatch(/more than/);
-    expect(checkFillRange(15, 42, 5)).toMatch(/divide evenly/);
+    expect(checkFillRange(15, 42, 5)).toMatch(/5 g from 15 g don't land on 42 g/);
     expect(checkFillRange(0, 40, 5)).toMatch(/above 0/);
+  });
+});
+
+describe("readFill", () => {
+  const form = (f: Partial<FillForm>): FillForm => ({ mode: "ADJUSTABLE", grams: "", min: "", max: "", step: "", ...f });
+
+  it("saves the range a partner chooses from without a starting weight or steps", () => {
+    expect(readFill(form({ min: "10", max: "30" }))).toEqual({ fill: { fillMode: "ADJUSTABLE", fillGrams: 10, minFillGrams: 10, maxFillGrams: 30, fillStepGrams: 5 } });
+  });
+  it("uses steps of 1 g when steps of 5 g don't fit the range", () => {
+    expect(readFill(form({ min: "12", max: "30" }))).toMatchObject({ fill: { fillGrams: 12, fillStepGrams: 1 } });
+  });
+  it("keeps the steps and the start that were typed, and moves the start into the range", () => {
+    expect(readFill(form({ grams: "20", min: "10", max: "30", step: "10" }))).toMatchObject({ fill: { fillGrams: 20, fillStepGrams: 10 } });
+    expect(readFill(form({ grams: "50", min: "10", max: "30" }))).toMatchObject({ fill: { fillGrams: 30 } });
+    expect(readFill(form({ grams: "1,500 g", min: "1,000", max: "2,000 g", step: "250" }))).toMatchObject({ fill: { fillGrams: 1500 } });
+  });
+  it("says what is missing or wrong instead of saving something else", () => {
+    expect(readFill(form({}))).toEqual({ error: expect.stringMatching(/lightest and the heaviest/) });
+    expect(readFill(form({ grams: "15", min: "10" }))).toEqual({ error: expect.stringMatching(/lightest and the heaviest/) });
+    expect(readFill(form({ min: "30", max: "10" }))).toEqual({ error: expect.stringMatching(/more than the lightest/) });
+    expect(readFill(form({ min: "12", max: "30", step: "5" }))).toEqual({ error: expect.stringMatching(/don't land on 30 g/) });
+    expect(readFill(form({ min: "10", max: "30", step: "x" }))).toEqual({ error: expect.stringMatching(/steps/) });
+    expect(readFill(form({ min: "10", max: "30", grams: "1.5" }))).toEqual({ error: expect.stringMatching(/starting weight/) });
+  });
+  it("needs a weight for a fixed pouch, and nothing for one it isn't sold in", () => {
+    expect(readFill(form({ mode: "FIXED", grams: "15", min: "10" }))).toEqual({ fill: { fillMode: "FIXED", fillGrams: 15, minFillGrams: null, maxFillGrams: null, fillStepGrams: null } });
+    expect(readFill(form({ mode: "FIXED" }))).toEqual({ error: expect.stringMatching(/whole grams/) });
+    expect(readFill(form({ mode: "NONE", grams: "15" }))).toEqual({ fill: null });
+  });
+  it("reads back what it saved", () => {
+    const { fill } = readFill(form({ min: "10", max: "30" })) as { fill: NonNullable<Parameters<typeof fillForm>[0]> };
+    expect(fillForm(fill)).toEqual({ mode: "ADJUSTABLE", grams: "10", min: "10", max: "30", step: "5" });
+    expect(readFill(fillForm(fill))).toEqual({ fill });
+    expect(readFill(fillForm(null))).toEqual({ fill: null });
   });
 });

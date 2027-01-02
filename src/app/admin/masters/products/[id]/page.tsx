@@ -1,21 +1,22 @@
 import type { Metadata } from "next";
+import { SaveForm } from "@/components/admin/save-form";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Input, Label, Select } from "@/components/ui/inputs";
+import { Input, Label } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
-import { Table, Td, Th } from "@/components/ui/table";
 import { requirePageRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { rateAt } from "@/lib/catalog";
+import { PouchSizesForm } from "@/components/masters/pouch-sizes";
 import { VolumeRatesCard } from "@/components/masters/volume-rates";
 import { PhotoInput } from "@/components/masters/photo-input";
 import { ProductPhoto } from "@/components/orders/product-photo";
 import { productImageSrc } from "@/lib/product-image";
 import { displayName, sizeText } from "@/lib/sizes";
-import { deleteProduct, saveProduct, saveProductFills } from "../../actions";
+import { deleteProduct, saveProduct } from "../../actions";
 
 export const metadata: Metadata = { title: "Product" };
 
@@ -23,7 +24,7 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
   await requirePageRole("ADMIN");
   const { id } = await params;
   const [p, pouches, used] = await Promise.all([
-    db.product.findUnique({ where: { id }, include: { fills: true, rates: true, volumeRates: { orderBy: [{ minQty: "asc" }, { createdAt: "asc" }] } } }),
+    db.product.findUnique({ where: { id }, include: { fills: true, rates: true, volumeRates: { orderBy: { minGrams: "asc" } } } }),
     db.pouch.findMany({ orderBy: [{ sortOrder: "asc" }, { code: "asc" }] }),
     db.orderItem.count({ where: { productId: id, order: { isTest: false } } }),
   ]);
@@ -38,7 +39,7 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
 
       <LeafCard tone="white">
         <CardTitle>Details</CardTitle>
-        <form action={saveProduct} encType="multipart/form-data" className="mt-4 flex flex-col gap-3">
+        <SaveForm action={saveProduct} className="mt-4 flex flex-col gap-3">
           <input type="hidden" name="id" value={p.id} />
           <div className="flex flex-wrap items-end gap-3">
             <Label text="Name">
@@ -61,12 +62,12 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
           </Label>
           <div className="flex flex-wrap items-end gap-4">
             <ProductPhoto src={productImageSrc(p)} name={`${p.name} photo`} className="size-28" />
-            <PhotoInput label={p.imageUpdatedAt ? "Replace photo (optional)" : "Upload a photo"} />
+            <PhotoInput key={p.imageUpdatedAt?.getTime()} label={p.imageUpdatedAt ? "Replace photo (optional)" : "Upload a photo"} />
           </div>
           <Button type="submit" className="w-fit">
             Save details
           </Button>
-        </form>
+        </SaveForm>
         <p className="mt-3 text-sm text-ink/70">
           Rates per kg are changed on the{" "}
           <Link href="/admin/masters?tab=products" className="text-ocean underline">
@@ -76,67 +77,19 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
         </p>
       </LeafCard>
 
-      <VolumeRatesCard product={p} standardPaise={rateAt(p.rates, new Date())?.ratePerKgPaise ?? null} rates={p.volumeRates} pouches={pouches} />
+      <VolumeRatesCard product={p} standardPaise={rateAt(p.rates, new Date())?.ratePerKgPaise ?? null} rates={p.volumeRates} />
 
-      <LeafCard tone="mint">
+      <LeafCard tone="mint" id="pouch-sizes" className="scroll-mt-6">
         <CardTitle>Pouch sizes for {p.name}</CardTitle>
         <p className="mt-1 text-sm">
-          Enter the grams of {p.name} in each pouch it is sold in. Leave the weight empty to not sell it in that pouch. Fixed: partners always get that weight.
-          Partner chooses: partners pick a weight between the minimum and maximum, and the weight you enter is where the slider starts.
+          Choose how {p.name} is sold in each pouch. Fixed weight: every pouch gets the same grams. Partner chooses: partners pick a weight between the lightest and the
+          heaviest you allow; the steps and the starting weight can be left empty.
         </p>
-        <form action={saveProductFills} className="mt-4 flex flex-col gap-4">
-          <input type="hidden" name="productId" value={p.id} />
-          <div className="leaf bg-white p-4">
-            <Table>
-              <thead>
-                <tr>
-                  <Th>Pouch</Th>
-                  <Th>Fill weight</Th>
-                  <Th>Weight rule</Th>
-                  <Th>If the partner chooses: min, max, step (g)</Th>
-                </tr>
-              </thead>
-              <tbody>
-                {pouches.map((pouch) => {
-                  const f = p.fills.find((x) => x.pouchId === pouch.id);
-                  return (
-                    <tr key={pouch.id} className={pouch.active ? "" : "opacity-60"}>
-                      <Td>
-                        <b>{displayName(pouch.code)}</b>
-                        <span className="block text-xs text-ink/60">
-                          {sizeText(pouch.widthIn, pouch.heightIn, pouch.unit)}
-                          {pouch.active ? "" : " · hidden"}
-                        </span>
-                      </Td>
-                      <Td>
-                        <span className="inline-flex items-center gap-1">
-                          <Input name={`grams:${pouch.id}`} inputMode="numeric" defaultValue={f?.fillGrams.toString() ?? ""} aria-label={`Grams in ${pouch.code}`} className="w-24 text-center" /> g
-                        </span>
-                      </Td>
-                      <Td>
-                        <Select name={`mode:${pouch.id}`} defaultValue={f?.fillMode ?? "FIXED"} aria-label={`Weight rule in ${pouch.code}`}>
-                          <option value="FIXED">Fixed</option>
-                          <option value="ADJUSTABLE">Partner chooses</option>
-                        </Select>
-                      </Td>
-                      <Td>
-                        <span className="flex gap-2">
-                          <Input name={`min:${pouch.id}`} inputMode="numeric" defaultValue={f?.minFillGrams?.toString() ?? ""} aria-label={`Minimum grams in ${pouch.code}`} placeholder="min" className="w-20" />
-                          <Input name={`max:${pouch.id}`} inputMode="numeric" defaultValue={f?.maxFillGrams?.toString() ?? ""} aria-label={`Maximum grams in ${pouch.code}`} placeholder="max" className="w-20" />
-                          <Input name={`step:${pouch.id}`} inputMode="numeric" defaultValue={f?.fillStepGrams?.toString() ?? ""} aria-label={`Gram step in ${pouch.code}`} placeholder="step" className="w-20" />
-                        </span>
-                      </Td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </Table>
-            {pouches.length === 0 ? <p className="text-sm">No pouches yet. Add one under Pouches.</p> : null}
-          </div>
-          <Button type="submit" className="w-fit">
-            Save pouch sizes
-          </Button>
-        </form>
+        <PouchSizesForm
+          productId={p.id}
+          pouches={pouches.map((pouch) => ({ id: pouch.id, name: displayName(pouch.code), size: sizeText(pouch.widthIn, pouch.heightIn, pouch.unit), active: pouch.active }))}
+          fills={Object.fromEntries(p.fills.map(({ pouchId, fillGrams, fillMode, minFillGrams, maxFillGrams, fillStepGrams }) => [pouchId, { fillGrams, fillMode, minFillGrams, maxFillGrams, fillStepGrams }]))}
+        />
       </LeafCard>
 
       <LeafCard tone="white">

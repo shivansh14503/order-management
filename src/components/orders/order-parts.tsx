@@ -3,7 +3,7 @@ import { PouchBackMockup, PouchMockup, type BackDetails } from "@/components/ord
 import { Table, Td, Th } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
 import { formatDay } from "@/lib/dates";
-import { formatCount, formatPaise } from "@/lib/format";
+import { formatCount, formatGrams, formatPaise } from "@/lib/format";
 import { STATUS_LABEL, type Status } from "@/lib/workflow";
 
 const TRACK: Status[] = ["PLACED", "ARTWORK_REVIEW", "APPROVED", "IN_PRODUCTION", "PACKED", "DISPATCHED", "DELIVERED"];
@@ -99,7 +99,7 @@ export function ItemsTable({ items, subtotal, gst, total }: { items: Item[]; sub
             <Td>
               {formatPaise(Math.round((i.fillGrams * i.ratePerKgPaise) / 1000))}
               <span className="block text-xs text-ink/60">@ {formatPaise(i.ratePerKgPaise)}/kg</span>
-              {i.baseRatePerKgPaise != null ? <span className="block text-xs text-leaf-deep">quantity rate, normally {formatPaise(i.baseRatePerKgPaise)}/kg</span> : null}
+              {i.baseRatePerKgPaise != null ? <span className="block text-xs text-leaf-deep">lower rate for a bigger order, normally {formatPaise(i.baseRatePerKgPaise)}/kg</span> : null}
             </Td>
             <Td>{formatPaise(i.pouchRatePaise)}</Td>
             <Td>
@@ -108,7 +108,10 @@ export function ItemsTable({ items, subtotal, gst, total }: { items: Item[]; sub
             </Td>
             <Td>{formatPaise(i.shippingRatePaise)}</Td>
             <Td>{formatPaise(i.unitPricePaise)}</Td>
-            <Td>{formatCount(i.quantity)}</Td>
+            <Td>
+              {formatCount(i.quantity)}
+              <span className="block whitespace-nowrap text-xs text-ink/60">{formatGrams(i.fillGrams * i.quantity)}</span>
+            </Td>
             <Td className="text-right">{formatPaise(i.lineTotalPaise)}</Td>
           </tr>
           ),

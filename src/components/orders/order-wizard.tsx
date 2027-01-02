@@ -7,21 +7,17 @@ import { ArtworkPicker } from "@/components/orders/artwork-picker";
 import type { UploadedFile } from "@/lib/upload-client";
 import { ProductCardBody, ProductPhoto, productCardClass } from "@/components/orders/product-photo";
 import { DEFAULT_PLACEMENT, PouchBackMockup, PouchMockup, type Placement } from "@/components/orders/pouch-mockup";
-import type { Catalog, CatalogOption, CatalogProduct } from "@/lib/catalog";
+import type { Catalog, CatalogOption } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
-import { formatCount, formatPaise } from "@/lib/format";
+import { formatCount, formatGrams, formatPaise } from "@/lib/format";
 import { BillTo, ShipTo, type BillToValue, type ShipToValue } from "@/lib/party";
-import { linePrice, volumeInput } from "@/lib/line-price";
-import { checkFillGrams, checkMrp, checkQuantity, gstEstimate, lineTotal, orderTotals, rupeesToPaise } from "@/lib/pricing";
+import { nextVolumeOffer, priceLines, volumeInput, type OrderLine } from "@/lib/line-price";
+import { checkFillGrams, checkMrp, checkQuantity, gstEstimate, lineTotal, orderableQty, orderTotals, rupeesToPaise } from "@/lib/pricing";
 import { displayName } from "@/lib/sizes";
 import { INDIAN_STATES } from "@/lib/states";
-import { nextVolumeOffer, volumeTiers } from "@/lib/volume";
+import { gramsByProduct, volumeTiers } from "@/lib/volume";
 
-type Line = {
-  productId: string;
-  pouchId: string;
-  fillGrams: number;
-  quantity: number;
+type Line = OrderLine & {
   artwork: UploadedFile | null;
   placement: Placement;
   /** MRP for the back of the pouch, in rupees as typed. Empty = give it later. */
@@ -82,50 +78,49 @@ export function OrderWizard({
   const pouch = (id: string) => catalog.pouches.find((p) => p.id === id)!;
   const option = (l: { productId: string; pouchId: string }) => product(l.productId).options.find((o) => o.pouchId === l.pouchId)!;
   const shipping = sameAsBilling ? toShip(billTo) : shipTo;
-  // The rate per kg can depend on the quantity, and shipping on the pouch, the quantity and where it ships to.
-  const priceFor = (p: CatalogProduct, o: CatalogOption, fillGrams: number, quantity: number) =>
-    linePrice({ fillGrams, quantity, state: shipping.state }, { product: p, option: o, pouch: pouch(o.pouchId) }, catalog.shipping);
-  const priceOf = (l: Line) => priceFor(product(l.productId), option(l), l.fillGrams, l.quantity);
+  // The rate per kg depends on all of a fruit on the order, and shipping on the pouch, the quantity and where it ships to.
+  const pricesOf = (ls: OrderLine[]) => priceLines(ls, catalog, shipping.state);
 
-  const priced = useMemo(
-    () =>
-      lines.map((l) => {
-        const price = priceOf(l);
-        return { ...l, price, total: lineTotal(price.unitPricePaise, l.quantity), gstBps: product(l.productId).gstBps };
-      }),
+  const priced = useMemo(() => {
+    const prices = pricesOf(lines);
+    return lines.map((l, i) => ({ ...l, price: prices[i], total: lineTotal(prices[i].unitPricePaise, l.quantity), gstBps: product(l.productId).gstBps }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [lines, shipping.state],
-  );
+  }, [lines, shipping.state]);
   const totals = orderTotals(priced.map((p) => ({ lineTotalPaise: p.total, gstBps: p.gstBps })));
   const gstTotal = priced.reduce((s, l) => s + gstEstimate(l.total, l.gstBps), 0);
 
-  const draftPrice = draft ? priceOf(draft) : null;
+  // The fruit being set up is priced together with the lines already on the order.
+  const withDraft = draft ? [...lines, draft] : lines;
+  const withDraftPrices = pricesOf(withDraft);
+  const draftPrice = draft ? withDraftPrices[lines.length] : null;
   const draftPouch = draft ? pouch(draft.pouchId) : null;
   const qtyError = draft && draftPouch ? checkQuantity(draft.quantity, draftPouch) : null;
   const fillError = draft ? checkFillGrams(draft.fillGrams, option(draft).rule) : null;
   const mrpError = draft?.mrp.trim() ? checkMrp(rupeesToPaise(draft.mrp)) : null;
-  // Quantity rates for the chosen pouch, and what ordering a little more would save.
-  const tiers = draft && draftPouch ? volumeTiers(volumeInput(product(draft.productId), option(draft)), draftPouch) : [];
-  const offer =
-    draft && !qtyError && !fillError
-      ? nextVolumeOffer(draft.quantity, tiers, (q) => priceFor(product(draft.productId), option(draft), draft.fillGrams, q).unitPricePaise)
-      : null;
+  // The fruit's rates by weight, what this order saves with them, and what ordering a little more would save.
+  const tiers = draft ? volumeTiers(volumeInput(product(draft.productId), option(draft))) : [];
+  const draftGrams = draft ? draft.fillGrams * draft.quantity : 0;
+  const fruitGrams = draft ? gramsByProduct(withDraft).get(draft.productId)! : 0;
+  const offer = draft && !qtyError && !fillError ? nextVolumeOffer(withDraft, catalog, shipping.state) : null;
   const usualRate = draft ? option(draft).price.ratePerKgPaise : 0;
-  const draftSaving =
-    draft && draftPrice && !qtyError && draftPrice.ratePerKgPaise < usualRate
-      ? (Math.round((draft.fillGrams * usualRate) / 1000) - draftPrice.fruitPaise) * draft.quantity
-      : 0;
+  const saving = withDraft.reduce(
+    (sum, l, i) => (l.productId === draft?.productId ? sum + (Math.round((l.fillGrams * usualRate) / 1000) - withDraftPrices[i].fruitPaise) * l.quantity : sum),
+    0,
+  );
 
   function startFruit(productId: string) {
     const p = product(productId);
     const o = p.options[0];
-    setDraft({ productId, pouchId: o.pouchId, fillGrams: o.fillGrams, quantity: pouch(o.pouchId).minQty, artwork: null, placement: DEFAULT_PLACEMENT, mrp: "" });
+    setDraft({ productId, pouchId: o.pouchId, fillGrams: o.fillGrams, quantity: orderableQty(1, pouch(o.pouchId)), artwork: null, placement: DEFAULT_PLACEMENT, mrp: "" });
     setStep("pouch");
   }
 
   function pickPouch(o: CatalogOption) {
-    setDraft((d) => d && { ...d, pouchId: o.pouchId, fillGrams: o.fillGrams, mrp: d.pouchId === o.pouchId ? d.mrp : "", quantity: Math.max(d.quantity, pouch(o.pouchId).minQty) });
+    // Clicking the pouch that is already picked keeps the weight chosen for it.
+    setDraft((d) => d && (d.pouchId === o.pouchId ? d : { ...d, pouchId: o.pouchId, fillGrams: o.fillGrams, mrp: "", quantity: orderableQty(d.quantity, pouch(o.pouchId)) }));
   }
+
+  const setQuantity = (quantity: number) => setDraft((d) => d && { ...d, quantity });
 
   function toLabel() {
     if (!draft) return;
@@ -222,7 +217,7 @@ export function OrderWizard({
                             {p.ratePerKgPaise != null ? `${formatPaise(p.ratePerKgPaise)} / kg` : ""}
                             {p.special ? " · your rate" : ""}
                           </span>
-                          {p.options.some((o) => volumeTiers(volumeInput(p, o), pouch(o.pouchId)).length > 1) ? (
+                          {volumeTiers(volumeInput(p, p.options[0])).length > 1 ? (
                             <span className="flex items-center gap-1 text-xs text-leaf-deep">
                               <TrendingDown className="size-3" aria-hidden /> Order more, pay less
                             </span>
@@ -255,6 +250,8 @@ export function OrderWizard({
                 {product(draft.productId).options.map((o) => {
                   const pc = pouch(o.pouchId);
                   const selected = draft.pouchId === o.pouchId;
+                  const fillGrams = o.rule.mode === "ADJUSTABLE" ? o.rule.minGrams : o.fillGrams;
+                  const piece = pricesOf([...lines, { productId: draft.productId, pouchId: o.pouchId, fillGrams, quantity: orderableQty(draft.quantity, pc) }])[lines.length];
                   return (
                     <li key={o.pouchId}>
                       <button
@@ -277,7 +274,7 @@ export function OrderWizard({
                             <span className="flex items-center gap-1 rounded-pill bg-white/80 px-2 py-0.5 text-xs">
                               <SlidersHorizontal className="size-3" aria-hidden /> You choose the weight
                             </span>
-                            <span className="text-sm text-leaf-deep">from {formatPaise(priceFor(product(draft.productId), o, o.rule.minGrams, Math.max(draft.quantity, pc.minQty)).unitPricePaise)} / piece</span>
+                            <span className="text-sm text-leaf-deep">from {formatPaise(piece.unitPricePaise)} / piece</span>
                           </>
                         ) : (
                           <>
@@ -285,7 +282,7 @@ export function OrderWizard({
                             <span className="flex items-center gap-1 rounded-pill bg-white/80 px-2 py-0.5 text-xs">
                               <Lock className="size-3" aria-hidden /> Fill set by SnoBite
                             </span>
-                            <span className="text-sm text-leaf-deep">{formatPaise(priceFor(product(draft.productId), o, o.fillGrams, Math.max(draft.quantity, pc.minQty)).unitPricePaise)} / piece</span>
+                            <span className="text-sm text-leaf-deep">{formatPaise(piece.unitPricePaise)} / piece</span>
                           </>
                         )}
                       </button>
@@ -332,7 +329,7 @@ export function OrderWizard({
                     type="button"
                     aria-label="Fewer"
                     className="grid size-12 place-items-center"
-                    onClick={() => setDraft({ ...draft, quantity: Math.max(draftPouch.minQty, draft.quantity - draftPouch.qtyStep) })}
+                    onClick={() => setQuantity(orderableQty(draft.quantity - draftPouch.qtyStep, draftPouch))}
                   >
                     <Minus className="size-4" />
                   </button>
@@ -340,45 +337,54 @@ export function OrderWizard({
                     aria-label="Number of pouches"
                     inputMode="numeric"
                     value={draft.quantity ? String(draft.quantity) : ""}
-                    onChange={(e) => setDraft({ ...draft, quantity: Number(e.target.value.replace(/\D/g, "")) || 0 })}
+                    onFocus={(e) => e.target.select()}
+                    onChange={(e) => setQuantity(Number(e.target.value.replace(/\D/g, "")) || 0)}
                     className="w-28 bg-transparent text-center text-xl outline-none"
                   />
-                  <button type="button" aria-label="More" className="grid size-12 place-items-center" onClick={() => setDraft({ ...draft, quantity: draft.quantity + draftPouch.qtyStep })}>
+                  <button type="button" aria-label="More" className="grid size-12 place-items-center" onClick={() => setQuantity(orderableQty(draft.quantity + 1, draftPouch))}>
                     <Plus className="size-4" />
                   </button>
                 </div>
-                <span className={cn("text-sm", qtyError ? "text-danger" : "text-ink/70")}>
-                  {qtyError ?? `Minimum ${formatCount(draftPouch.minQty)} pouches, in multiples of ${draftPouch.qtyStep}`}
-                </span>
+                <p className={cn("text-sm", qtyError ? "text-danger" : "text-ink/70")} data-testid="order-weight">
+                  {qtyError ?? (
+                    <>
+                      {formatCount(draft.quantity)} × {draft.fillGrams} g = {formatGrams(draftGrams)} of {product(draft.productId).name}
+                      {fruitGrams > draftGrams ? ` (${formatGrams(fruitGrams)} with what is already in your order)` : ""}
+                      {draftPouch.qtyStep > 1 ? <span className="block">Sold in multiples of {formatCount(draftPouch.qtyStep)}</span> : null}
+                    </>
+                  )}
+                </p>
               </div>
               {tiers.length > 1 ? (
                 <div className="mt-5 rounded-field border border-ink/10 bg-white px-5 py-4" data-testid="volume-rates">
                   <h3 className="font-sans text-xs uppercase tracking-[1px] text-ink/70">Order more, pay less per kg</h3>
+                  <p className="text-sm text-ink/70">All the {product(draft.productId).name} in your order counts, in any pouch size.</p>
                   <ul className="mt-2 flex flex-wrap gap-2 text-sm">
                     {tiers.map((t, i) => {
-                      const current = draft.quantity >= t.fromQty && (!tiers[i + 1] || draft.quantity < tiers[i + 1].fromQty);
+                      const next = tiers[i + 1];
+                      const current = fruitGrams >= t.fromGrams && (!next || fruitGrams < next.fromGrams);
                       return (
-                        <li key={t.fromQty} aria-current={current || undefined} className={cn("rounded-pill px-4 py-1.5", current ? "bg-leaf text-white" : "bg-mint-soft")}>
-                          {formatCount(t.fromQty)}+ pouches: {formatPaise(t.ratePerKgPaise)}/kg
+                        <li key={t.fromGrams} aria-current={current || undefined} className={cn("rounded-pill px-4 py-1.5", current ? "bg-leaf text-white" : "bg-mint-soft")}>
+                          {t.fromGrams ? `From ${formatGrams(t.fromGrams)}` : `Under ${formatGrams(next.fromGrams)}`}: {formatPaise(t.ratePerKgPaise)}/kg
                         </li>
                       );
                     })}
                   </ul>
                   <div aria-live="polite">
-                    {draftSaving > 0 ? (
+                    {saving > 0 && !qtyError ? (
                       <p className="mt-3 text-sm text-leaf-deep">
-                        You&apos;re saving {formatPaise(draftSaving)} with this quantity.
+                        You&apos;re saving {formatPaise(saving)} on {product(draft.productId).name} at this weight.
                       </p>
                     ) : null}
                     {offer ? (
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-field bg-pineapple px-5 py-3" data-testid="volume-offer">
                         <p className="text-[15px]">
-                          Add <b>{formatCount(offer.extra)} more</b> and save {formatPaise(offer.savingPaise)} on {formatCount(offer.quantity)} pouches.
+                          Add <b>{formatCount(offer.extra)} more</b> to reach {formatGrams(offer.fromGrams)} of {product(draft.productId).name} and save {formatPaise(offer.savingPaise)}.
                           <span className="block text-sm text-ink/70">
                             {formatPaise(draftPrice.unitPricePaise)} per piece becomes {formatPaise(offer.unitPricePaise)}.
                           </span>
                         </p>
-                        <SecondaryButton className="bg-white py-2! text-sm" onClick={() => setDraft({ ...draft, quantity: offer.quantity })}>
+                        <SecondaryButton className="bg-white py-2! text-sm" onClick={() => setQuantity(offer.quantity)}>
                           Make it {formatCount(offer.quantity)}
                         </SecondaryButton>
                       </div>
@@ -585,7 +591,10 @@ export function OrderWizard({
                             {displayName(pc.code)}
                             <span className="block text-xs text-ink/60">{l.fillGrams} g</span>
                           </td>
-                          <td className="px-3 py-2">{formatCount(l.quantity)}</td>
+                          <td className="px-3 py-2">
+                            {formatCount(l.quantity)}
+                            <span className="block whitespace-nowrap text-xs text-ink/60">{formatGrams(l.fillGrams * l.quantity)}</span>
+                          </td>
                           <td className="px-3 py-2">{mrpOf(l) != null ? formatPaise(mrpOf(l)!) : "Later"}</td>
                           <td className="px-3 py-2">{formatPaise(l.price.unitPricePaise)}</td>
                           <td className="px-3 py-2 text-right">{formatPaise(l.total)}</td>

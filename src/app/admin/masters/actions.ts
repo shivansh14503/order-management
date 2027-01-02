@@ -1,18 +1,21 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { rateAt } from "@/lib/catalog";
 import { db } from "@/lib/db";
-import { formatPaise } from "@/lib/format";
-import { back, dateIST, int, optStr, paise, str } from "@/lib/forms";
+import { formatGrams, formatPaise } from "@/lib/format";
+import { back, dateIST, int, optStr, paise, str, type SaveResult } from "@/lib/forms";
 import { removePouchImage, savePouchImage, saveProductImage } from "@/lib/image-upload";
-import { checkFillRange } from "@/lib/pricing";
+import { kgToGrams, readFill } from "@/lib/pricing";
 import { defaultSizeName, toInches, type SizeUnit } from "@/lib/sizes";
 import { INDIAN_STATES } from "@/lib/states";
 import { volumeRatePerKg } from "@/lib/volume";
 
 const MASTERS = "/admin/masters";
+/** The heaviest order a rate by weight can start from: 1,000 tonnes. */
+const MAX_RATE_GRAMS = 1_000_000_000;
 const tabPath = (tab: string) => `${MASTERS}?tab=${tab}`;
 
 function refresh() {
@@ -102,63 +105,60 @@ export async function deleteRate(fd: FormData) {
   done(tab, "Rate removed. Orders already placed are not changed.");
 }
 
-// ──────────────────────────── Quantity rates ────────────────────────────
+// ──────────────────────── Special rates by weight ────────────────────────
 
-/** Adds or changes one quantity rate of a product: from this many pouches, a cheaper rate per kg. */
-export async function saveVolumeRate(fd: FormData) {
+/** Adds or changes one rate by weight of a product: from this many kg on one order, a cheaper rate per kg. */
+export async function saveVolumeRate(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN");
   const id = str(fd, "id");
   const productId = str(fd, "productId");
-  const here = `${MASTERS}/products/${productId}`;
-  const minQty = int(fd, "minQty");
-  if (!minQty) back(here, { error: "Enter the number of pouches the cheaper rate starts from" });
-  const pouchId = optStr(fd, "pouchId");
+  const minGrams = kgToGrams(str(fd, "kg"));
+  if (!minGrams || minGrams > MAX_RATE_GRAMS) return { error: "Enter the kilograms the cheaper rate starts from, like 10 or 2.5" };
   const kinds = ["RATE", "AMOUNT_OFF", "PERCENT_OFF"] as const;
   const kind = kinds.find((k) => k === str(fd, "kind")) ?? "RATE";
   // Rupees become paise and percentages become basis points: both are the typed number × 100.
   const value = paise(fd, "value");
-  if (!value) back(here, { error: kind === "PERCENT_OFF" ? "Enter the % off, like 5 or 7.5" : "Enter an amount in rupees, like 1100 or 50" });
-  if (kind === "PERCENT_OFF" && value >= 10_000) back(here, { error: "The % off must be less than 100" });
+  if (!value) return { error: kind === "PERCENT_OFF" ? "Enter the % off, like 5 or 7.5" : "Enter an amount in rupees, like 1100 or 50" };
+  if (kind === "PERCENT_OFF" && value >= 10_000) return { error: "The % off must be less than 100" };
 
   const product = await db.product.findUnique({ where: { id: productId }, include: { rates: true, volumeRates: true } });
-  if (!product) back(tabPath("products"), { error: "That product no longer exists" });
+  if (!product) return { error: "That product no longer exists" };
   const standard = rateAt(product.rates, new Date())?.ratePerKgPaise;
   if (standard != null) {
     const rate = volumeRatePerKg({ kind, value }, standard);
-    if (rate <= 0) back(here, { error: `That takes the whole ${formatPaise(standard)} per kg off` });
-    if (rate >= standard) back(here, { error: `The rate must be lower than the standard ${formatPaise(standard)} per kg` });
+    if (rate <= 0) return { error: `That takes the whole ${formatPaise(standard)} per kg off` };
+    if (rate >= standard) return { error: `The rate must be lower than the standard ${formatPaise(standard)} per kg` };
   }
-  if (product.volumeRates.some((v) => v.id !== id && v.minQty === minQty && v.pouchId === pouchId)) {
-    back(here, { error: `There is already a rate from ${minQty.toLocaleString("en-IN")} pouches. Change that one instead.` });
+  if (product.volumeRates.some((v) => v.id !== id && v.minGrams === minGrams)) {
+    return { error: `There is already a rate from ${formatGrams(minGrams)}. Change that one instead.` };
   }
-  const data = { pouchId, minQty, kind, value };
+  const data = { minGrams, kind, value };
   if (id) await db.productVolumeRate.updateMany({ where: { id, productId }, data });
   else await db.productVolumeRate.create({ data: { ...data, productId } });
   refresh();
-  back(here, { ok: "Quantity rate saved. Orders already placed keep their old rate." });
+  return { ok: "Special rate saved. Orders already placed keep their old rate." };
 }
 
-export async function deleteVolumeRate(fd: FormData) {
+export async function deleteVolumeRate(fd: FormData): Promise<string> {
   await requireRole("ADMIN");
-  const productId = str(fd, "productId");
-  await db.productVolumeRate.deleteMany({ where: { id: str(fd, "id"), productId } });
+  await db.productVolumeRate.deleteMany({ where: { id: str(fd, "id"), productId: str(fd, "productId") } });
   refresh();
-  back(`${MASTERS}/products/${productId}`, { ok: "Quantity rate deleted" });
+  return "Special rate deleted";
 }
 
 // ──────────────────────────── Products ────────────────────────────
 
-export async function saveProduct(fd: FormData) {
+/** Saves a product's details, or adds a product and opens its page. */
+export async function saveProduct(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN");
   const id = str(fd, "id");
-  const here = id ? `${MASTERS}/products/${id}` : tabPath("products");
   const name = str(fd, "name");
   const gstPct = str(fd, "gstPct");
   const image = fd.get("image");
   const photo = image instanceof File && image.size > 0 ? image : null;
-  if (!name) back(here, { error: "Product name is required" });
-  if (!/^\d+(\.\d{1,2})?$/.test(gstPct)) back(here, { error: "GST % must be a number like 5 or 12" });
-  if (!id && !photo) back(here, { error: "Upload a photo of the product" });
+  if (!name) return { error: "Product name is required" };
+  if (!/^\d+(\.\d{1,2})?$/.test(gstPct)) return { error: "GST % must be a number like 5 or 12" };
+  if (!id && !photo) return { error: "Upload a photo of the product" };
   const data = {
     name,
     description: optStr(fd, "description"),
@@ -174,7 +174,7 @@ export async function saveProduct(fd: FormData) {
     } else {
       const rate = paise(fd, "ratePerKg");
       const from = dateIST(fd, "effectiveFrom");
-      if (rate == null || rate <= 0 || !from) back(here, { error: "New products need a rate per kg and a start date" });
+      if (rate == null || rate <= 0 || !from) return { error: "New products need a rate per kg and a start date" };
       const last = await db.product.aggregate({ _max: { sortOrder: true } });
       const created = await db.product.create({
         data: { ...data, sortOrder: (last._max.sortOrder ?? 0) + 1, rates: { create: { ratePerKgPaise: rate, effectiveFrom: from } } },
@@ -182,15 +182,17 @@ export async function saveProduct(fd: FormData) {
       productId = created.id;
     }
   } catch (e) {
-    if (isUnique(e)) back(here, { error: `A product called ${name} already exists` });
+    if (isUnique(e)) return { error: `A product called ${name} already exists` };
     throw e;
   }
-  if (photo) {
-    const err = await saveProductImage(productId, photo);
-    if (err) back(`${MASTERS}/products/${productId}`, { error: id ? err : `${name} added, but the photo wasn't saved: ${err}` });
-  }
+  const photoErr = photo ? await saveProductImage(productId, photo) : null;
   refresh();
-  back(`${MASTERS}/products/${productId}`, { ok: id ? `${name} saved` : `${name} added. Now set how much goes in each pouch.` });
+  // No redirect here: it would load the page again and lose pouch sizes that aren't saved yet.
+  if (id) return photoErr ? { error: `${name} saved, but the photo wasn't: ${photoErr}` } : { ok: `${name} saved` };
+  back(
+    `${MASTERS}/products/${productId}`,
+    photoErr ? { error: `${name} added, but the photo wasn't saved: ${photoErr}` } : { ok: `${name} added. Now set how much goes in each pouch.` },
+  );
 }
 
 export async function deleteProduct(fd: FormData) {
@@ -208,56 +210,39 @@ export async function deleteProduct(fd: FormData) {
   done("products", `${product.name} deleted`);
 }
 
-/**
- * One fruit's pouches: fill weight and weight rule for each pouch size.
- * An empty weight means the fruit isn't sold in that pouch.
- */
-export async function saveProductFills(fd: FormData) {
+const FillForms = z.record(
+  z.string(),
+  z.object({ mode: z.enum(["NONE", "FIXED", "ADJUSTABLE"]), grams: z.string(), min: z.string(), max: z.string(), step: z.string() }),
+);
+
+/** How one fruit is sold in each pouch: not at all, at a fixed weight, or at a weight the partner chooses. */
+export async function saveProductFills(productId: string, input: unknown): Promise<SaveResult> {
   await requireRole("ADMIN");
-  const productId = str(fd, "productId");
-  const here = `${MASTERS}/products/${productId}`;
-  const pouches = await db.pouch.findMany();
+  const parsed = FillForms.safeParse(input);
+  if (!parsed.success) return { error: "Something is missing. Reload the page and try again." };
+  const [product, pouches] = await Promise.all([
+    db.product.findUnique({ where: { id: String(productId) }, select: { id: true } }),
+    db.pouch.findMany({ where: { id: { in: Object.keys(parsed.data) } }, select: { id: true, code: true } }),
+  ]);
+  if (!product) return { error: "That product no longer exists" };
   const ops = [];
   for (const pouch of pouches) {
-    const key = (k: string) => `${k}:${pouch.id}`;
-    if (!fd.has(key("grams"))) continue;
-    const raw = str(fd, key("grams"));
-    if (raw === "") {
-      ops.push(db.productPouchFill.deleteMany({ where: { productId, pouchId: pouch.id } }));
-      continue;
-    }
-    const grams = Number(raw);
-    if (!Number.isInteger(grams) || grams <= 0 || grams > 100_000) back(here, { error: `${pouch.code}: enter whole grams, or leave empty` });
-    const fillMode = str(fd, key("mode")) === "ADJUSTABLE" ? ("ADJUSTABLE" as const) : ("FIXED" as const);
-    let range: { minFillGrams: number | null; maxFillGrams: number | null; fillStepGrams: number | null } = {
-      minFillGrams: null,
-      maxFillGrams: null,
-      fillStepGrams: null,
-    };
-    if (fillMode === "ADJUSTABLE") {
-      const min = int(fd, key("min")) ?? 0;
-      const max = int(fd, key("max")) ?? 0;
-      const step = int(fd, key("step")) ?? 5;
-      const err = checkFillRange(min, max, step);
-      if (err) back(here, { error: `${pouch.code}: ${err}` });
-      range = { minFillGrams: min, maxFillGrams: max, fillStepGrams: step };
-    }
-    const data = { fillGrams: grams, fillMode, ...range };
+    const key = { productId: product.id, pouchId: pouch.id };
+    const read = readFill(parsed.data[pouch.id]);
+    if ("error" in read) return { error: `${pouch.code}: ${read.error}` };
     ops.push(
-      db.productPouchFill.upsert({
-        where: { productId_pouchId: { productId, pouchId: pouch.id } },
-        update: data,
-        create: { productId, pouchId: pouch.id, ...data },
-      }),
+      read.fill
+        ? db.productPouchFill.upsert({ where: { productId_pouchId: key }, update: read.fill, create: { ...key, ...read.fill } })
+        : db.productPouchFill.deleteMany({ where: key }),
     );
   }
   await db.$transaction(ops);
   refresh();
-  back(here, { ok: "Pouch sizes saved" });
+  return { ok: "Pouch sizes saved" };
 }
 
 /** Save the whole product × pouch fill-weight matrix. Empty cell = not offered. */
-export async function saveFills(fd: FormData) {
+export async function saveFills(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN");
   const [products, pouches] = await Promise.all([db.product.findMany(), db.pouch.findMany()]);
   const ops = [];
@@ -273,13 +258,14 @@ export async function saveFills(fd: FormData) {
       }
       const grams = Number(raw);
       if (!Number.isInteger(grams) || grams <= 0 || grams > 100_000) {
-        back(tabPath("fills"), { error: `${prod.name} in ${pouch.code}: enter whole grams, or leave empty` });
+        return { error: `${prod.name} in ${pouch.code}: enter whole grams, or leave empty` };
       }
       ops.push(db.productPouchFill.upsert({ where, update: { fillGrams: grams }, create: { productId: prod.id, pouchId: pouch.id, fillGrams: grams } }));
     }
   }
   await db.$transaction(ops);
-  done("fills", "Fill weights saved");
+  refresh();
+  return { ok: "Fill weights saved" };
 }
 
 // ───────────────────────────── Pouches ─────────────────────────────
@@ -300,9 +286,8 @@ export async function savePouch(fd: FormData) {
   if (!labelWidth || !labelHeight) back(here, { error: "Enter the label width and height as numbers above 0" });
   const labelCode = str(fd, "labelCode") || defaultSizeName(labelWidth, labelHeight, labelUnit);
   if (labelCode.length > 40) back(here, { error: "Keep the label name under 40 characters" });
-  const minQty = int(fd, "minQty");
   const qtyStep = int(fd, "qtyStep");
-  if (!minQty || !qtyStep) back(here, { error: "Minimum quantity and step must be whole numbers above 0" });
+  if (!qtyStep) back(here, { error: "The steps must be a whole number above 0. Use 1 for any number of pouches." });
   const pct = (k: string) => {
     const n = Number(str(fd, k));
     return str(fd, k) !== "" && Number.isFinite(n) && n >= 0 && n <= 100 ? n / 100 : null;
@@ -325,7 +310,6 @@ export async function savePouch(fd: FormData) {
     labelUnit,
     labelWidthIn: toInches(labelWidth, labelUnit),
     labelHeightIn: toInches(labelHeight, labelUnit),
-    minQty,
     qtyStep,
     zoneX: x,
     zoneY: y,
