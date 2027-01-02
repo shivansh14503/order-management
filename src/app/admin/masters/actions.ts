@@ -4,18 +4,15 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { FORMS } from "@/lib/form-checks";
 import { formatGrams, formatPaise } from "@/lib/format";
-import { back, dateIST, int, optStr, paise, str, type SaveResult } from "@/lib/forms";
-import { removePouchImage, savePouchImage, saveProductImage } from "@/lib/image-upload";
-import { kgToGrams, readFill } from "@/lib/pricing";
+import { back, saving, str, type SaveResult } from "@/lib/forms";
+import { preparePhoto, removePouchImage, savePouchImage, saveProductImage } from "@/lib/image-upload";
+import { readFill } from "@/lib/pricing";
 import { rateAt } from "@/lib/rates";
-import { defaultSizeName, toInches, type SizeUnit } from "@/lib/sizes";
-import { INDIAN_STATES } from "@/lib/states";
 import { volumeRatePerKg } from "@/lib/volume";
 
 const MASTERS = "/admin/masters";
-/** The heaviest order a rate by weight can start from: 1,000 tonnes. */
-const MAX_RATE_GRAMS = 1_000_000_000;
 const tabPath = (tab: string) => `${MASTERS}?tab=${tab}`;
 
 function refresh() {
@@ -28,52 +25,31 @@ function done(tab: string, ok: string): never {
   back(tabPath(tab), { ok });
 }
 
-const isUnique = (e: unknown) => (e as { code?: string }).code === "P2002";
-
-/** A positive decimal like "4" or "10.5", or null. */
-function num(fd: FormData, key: string): number | null {
-  const s = str(fd, key);
-  if (!/^\d+(\.\d+)?$/.test(s)) return null;
-  const n = Number(s);
-  return n > 0 ? n : null;
+/** The photo chosen in a form, ready to store; null when none was chosen. */
+async function photoIn(fd: FormData, field: string, shape: "square" | "pouch") {
+  const file = fd.get(field);
+  return file instanceof File && file.size > 0 ? preparePhoto(file, shape) : null;
 }
-
-const unitOf = (fd: FormData, key = "unit"): SizeUnit => (str(fd, key) === "CM" ? "CM" : "IN");
 
 // ───────────────────────────── Rates ─────────────────────────────
 
 /** Add a new dated rate for a product, pouch, label or shipping. Old rows stay as history. */
-export async function addRate(fd: FormData) {
+export async function addRate(fd: FormData): Promise<SaveResult> {
   const user = await requireRole("ADMIN");
-  const kind = str(fd, "kind");
+  const form = FORMS.rate(fd);
+  if ("errors" in form) return form;
+  const { kind, amount, effectiveFrom } = form.data;
   const id = str(fd, "id");
-  const tab = str(fd, "tab") || "products";
-  const amount = paise(fd, "amount");
-  const from = dateIST(fd, "effectiveFrom");
-  if (amount == null || amount < 0 || (amount === 0 && kind !== "shipping")) back(tabPath(tab), { error: "Enter a rate in rupees, like 5 or 3.50" });
-  if (!from) back(tabPath(tab), { error: "Pick the date the rate starts" });
-
-  const base = { effectiveFrom: from, createdById: user.id };
-  switch (kind) {
-    case "product":
-      await db.productRate.create({ data: { ...base, productId: id, ratePerKgPaise: amount } });
-      break;
-    case "bulk":
-      await db.productBulkRate.create({ data: { ...base, productId: id, ratePerKgPaise: amount } });
-      break;
-    case "pouch":
-      await db.pouchRate.create({ data: { ...base, pouchId: id, ratePaise: amount } });
-      break;
-    case "label":
-      await db.labelRate.create({ data: { ...base, pouchId: id, ratePaise: amount } });
-      break;
-    case "shipping":
-      await db.shippingRate.create({ data: { ...base, pouchId: id, ratePaise: amount } });
-      break;
-    default:
-      back(tabPath(tab), { error: "Unknown rate type" });
-  }
-  done(tab, "Rate saved. Orders already placed keep their old rate.");
+  const base = { effectiveFrom, createdById: user.id };
+  return saving(async () => {
+    if (kind === "product") await db.productRate.create({ data: { ...base, productId: id, ratePerKgPaise: amount } });
+    else if (kind === "bulk") await db.productBulkRate.create({ data: { ...base, productId: id, ratePerKgPaise: amount } });
+    else if (kind === "pouch") await db.pouchRate.create({ data: { ...base, pouchId: id, ratePaise: amount } });
+    else if (kind === "label") await db.labelRate.create({ data: { ...base, pouchId: id, ratePaise: amount } });
+    else await db.shippingRate.create({ data: { ...base, pouchId: id, ratePaise: amount } });
+    refresh();
+    return { ok: "Rate saved. Orders already placed keep their old rate." };
+  });
 }
 
 /** Remove one dated rate, for a rate typed wrongly. Orders keep their own copy of every rate, so none change. */
@@ -112,25 +88,20 @@ export async function saveVolumeRate(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN");
   const id = str(fd, "id");
   const productId = str(fd, "productId");
-  const minGrams = kgToGrams(str(fd, "kg"));
-  if (!minGrams || minGrams > MAX_RATE_GRAMS) return { error: "Enter the kilograms the cheaper rate starts from, like 10 or 2.5" };
-  const kinds = ["RATE", "AMOUNT_OFF", "PERCENT_OFF"] as const;
-  const kind = kinds.find((k) => k === str(fd, "kind")) ?? "RATE";
-  // Rupees become paise and percentages become basis points: both are the typed number × 100.
-  const value = paise(fd, "value");
-  if (!value) return { error: kind === "PERCENT_OFF" ? "Enter the % off, like 5 or 7.5" : "Enter an amount in rupees, like 1100 or 50" };
-  if (kind === "PERCENT_OFF" && value >= 10_000) return { error: "The % off must be less than 100" };
+  const form = FORMS.volumeRate(fd);
+  if ("errors" in form) return form;
+  const { kg: minGrams, kind, value } = form.data;
 
   const product = await db.product.findUnique({ where: { id: productId }, include: { rates: true, volumeRates: true } });
   if (!product) return { error: "That product no longer exists" };
   const standard = rateAt(product.rates, new Date())?.ratePerKgPaise;
   if (standard != null) {
     const rate = volumeRatePerKg({ kind, value }, standard);
-    if (rate <= 0) return { error: `That takes the whole ${formatPaise(standard)} per kg off` };
-    if (rate >= standard) return { error: `The rate must be lower than the standard ${formatPaise(standard)} per kg` };
+    if (rate <= 0) return { errors: { value: `That takes the whole ${formatPaise(standard)} per kg off` } };
+    if (rate >= standard) return { errors: { value: `The rate must be lower than the standard ${formatPaise(standard)} per kg` } };
   }
   if (product.volumeRates.some((v) => v.id !== id && v.minGrams === minGrams)) {
-    return { error: `There is already a rate from ${formatGrams(minGrams)}. Change that one instead.` };
+    return { errors: { kg: `There is already a rate from ${formatGrams(minGrams)}. Change that one instead.` } };
   }
   const data = { minGrams, kind, value };
   if (id) await db.productVolumeRate.updateMany({ where: { id, productId }, data });
@@ -152,46 +123,32 @@ export async function deleteVolumeRate(fd: FormData): Promise<string> {
 export async function saveProduct(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN");
   const id = str(fd, "id");
-  const name = str(fd, "name");
-  const gstPct = str(fd, "gstPct");
-  const image = fd.get("image");
-  const photo = image instanceof File && image.size > 0 ? image : null;
-  if (!name) return { error: "Product name is required" };
-  if (!/^\d+(\.\d{1,2})?$/.test(gstPct)) return { error: "GST % must be a number like 5 or 12" };
-  if (!id && !photo) return { error: "Upload a photo of the product" };
-  const data = {
-    name,
-    description: optStr(fd, "description"),
-    hsnCode: optStr(fd, "hsnCode"),
-    gstBps: Math.round(Number(gstPct) * 100),
-    sortOrder: int(fd, "sortOrder") ?? 0,
-    active: fd.get("active") === "on",
-  };
-  let productId = id;
-  try {
-    if (id) {
-      await db.product.update({ where: { id }, data });
-    } else {
-      const rate = paise(fd, "ratePerKg");
-      const from = dateIST(fd, "effectiveFrom");
-      if (rate == null || rate <= 0 || !from) return { error: "New products need a rate per kg and a start date" };
-      const last = await db.product.aggregate({ _max: { sortOrder: true } });
-      const created = await db.product.create({
-        data: { ...data, sortOrder: (last._max.sortOrder ?? 0) + 1, rates: { create: { ratePerKgPaise: rate, effectiveFrom: from } } },
-      });
-      productId = created.id;
-    }
-  } catch (e) {
-    if (isUnique(e)) return { error: `A product called ${name} already exists` };
-    throw e;
-  }
-  const photoErr = photo ? await saveProductImage(productId, photo) : null;
-  refresh();
-  // No redirect here: it would load the page again and lose pouch sizes that aren't saved yet.
-  if (id) return photoErr ? { error: `${name} saved, but the photo wasn't: ${photoErr}` } : { ok: `${name} saved` };
-  back(
-    `${MASTERS}/products/${productId}`,
-    photoErr ? { error: `${name} added, but the photo wasn't saved: ${photoErr}` } : { ok: `${name} added. Now set how much goes in each pouch.` },
+  const form = FORMS.product(fd);
+  if ("errors" in form) return form;
+  const { gstPct: gstBps, rate, ...details } = form.data;
+  const { name } = details;
+  // Read first, so that a photo that can't be used doesn't leave half a product behind.
+  const photo = await photoIn(fd, "image", "square");
+  if (photo && "error" in photo) return { errors: { image: photo.error } };
+
+  return saving(
+    async () => {
+      const data = { ...details, gstBps };
+      let productId = id;
+      if (rate) {
+        const last = await db.product.aggregate({ _max: { sortOrder: true } });
+        const rates = { create: { ratePerKgPaise: rate.ratePerKg, effectiveFrom: rate.effectiveFrom } };
+        productId = (await db.product.create({ data: { ...data, sortOrder: (last._max.sortOrder ?? 0) + 1, rates } })).id;
+      } else {
+        await db.product.update({ where: { id }, data });
+      }
+      if (photo) await saveProductImage(productId, photo);
+      refresh();
+      // No redirect here: it would load the page again and lose pouch sizes that aren't saved yet.
+      if (id) return { ok: `${name} saved` };
+      back(`${MASTERS}/products/${productId}`, { ok: `${name} added. Now set how much goes in each pouch.` });
+    },
+    { errors: { name: `There is already a product called ${name}` } },
   );
 }
 
@@ -244,128 +201,81 @@ export async function saveProductFills(productId: string, input: unknown): Promi
 /** Save the whole product × pouch fill-weight matrix. Empty cell = not offered. */
 export async function saveFills(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN");
-  const [products, pouches] = await Promise.all([db.product.findMany(), db.pouch.findMany()]);
-  const ops = [];
-  for (const prod of products) {
-    for (const pouch of pouches) {
-      const key = `fill:${prod.id}:${pouch.id}`;
-      if (!fd.has(key)) continue;
-      const raw = str(fd, key);
-      const where = { productId_pouchId: { productId: prod.id, pouchId: pouch.id } };
-      if (raw === "") {
-        ops.push(db.productPouchFill.deleteMany({ where: { productId: prod.id, pouchId: pouch.id } }));
-        continue;
-      }
-      const grams = Number(raw);
-      if (!Number.isInteger(grams) || grams <= 0 || grams > 100_000) {
-        return { error: `${prod.name} in ${pouch.code}: enter whole grams, or leave empty` };
-      }
-      ops.push(db.productPouchFill.upsert({ where, update: { fillGrams: grams }, create: { productId: prod.id, pouchId: pouch.id, fillGrams: grams } }));
-    }
-  }
-  await db.$transaction(ops);
-  refresh();
-  return { ok: "Fill weights saved" };
+  const form = FORMS.fills(fd);
+  if ("errors" in form) return form;
+  const ops = [...form.data].map(([cell, fillGrams]) => {
+    const [, productId, pouchId] = cell.split(":");
+    const key = { productId, pouchId };
+    return fillGrams == null
+      ? db.productPouchFill.deleteMany({ where: key })
+      : db.productPouchFill.upsert({ where: { productId_pouchId: key }, update: { fillGrams }, create: { ...key, fillGrams } });
+  });
+  return saving(async () => {
+    await db.$transaction(ops);
+    refresh();
+    return { ok: "Fill weights saved" };
+  });
 }
 
 // ───────────────────────────── Pouches ─────────────────────────────
 
-export async function savePouch(fd: FormData) {
+export async function savePouch(fd: FormData): Promise<SaveResult> {
   const user = await requireRole("ADMIN");
   const id = str(fd, "id");
-  const here = `${MASTERS}/pouches/${id || "new"}`;
-  const unit = unitOf(fd);
-  const width = num(fd, "width");
-  const height = num(fd, "height");
-  if (!width || !height) back(here, { error: "Enter the pouch width and height as numbers above 0" });
-  const code = str(fd, "code") || defaultSizeName(width, height, unit);
-  if (code.length > 40) back(here, { error: "Keep the pouch name under 40 characters" });
-  const labelUnit = unitOf(fd, "labelUnit");
-  const labelWidth = num(fd, "labelWidth");
-  const labelHeight = num(fd, "labelHeight");
-  if (!labelWidth || !labelHeight) back(here, { error: "Enter the label width and height as numbers above 0" });
-  const labelCode = str(fd, "labelCode") || defaultSizeName(labelWidth, labelHeight, labelUnit);
-  if (labelCode.length > 40) back(here, { error: "Keep the label name under 40 characters" });
-  const qtyStep = int(fd, "qtyStep");
-  if (!qtyStep) back(here, { error: "The steps must be a whole number above 0. Use 1 for any number of pouches." });
-  const pct = (k: string) => {
-    const n = Number(str(fd, k));
-    return str(fd, k) !== "" && Number.isFinite(n) && n >= 0 && n <= 100 ? n / 100 : null;
-  };
-  const [x, y, w, h] = [pct("zoneX"), pct("zoneY"), pct("zoneW"), pct("zoneH")];
-  if (x == null || y == null || !w || !h || x + w > 1.0001 || y + h > 1.0001) {
-    back(here, { error: "The label area must fit inside the pouch" });
-  }
-  const [bx, by, bw, bh] = [pct("backZoneX"), pct("backZoneY"), pct("backZoneW"), pct("backZoneH")];
-  if (bx == null || by == null || !bw || !bh || bx + bw > 1.0001 || by + bh > 1.0001) {
-    back(here, { error: "The details and MRP area must fit inside the back of the pouch" });
-  }
+  const form = FORMS.pouch(fd);
+  if ("errors" in form) return form;
+  const { code, type, size, label, zone, backZone, qtyStep, active, rates } = form.data;
+  // Read first, so that a photo that can't be used doesn't leave half a pouch behind.
+  const [photo, backPhoto] = [await photoIn(fd, "photo", "pouch"), await photoIn(fd, "backPhoto", "pouch")];
+  if (photo && "error" in photo) return { errors: { photo: photo.error } };
+  if (backPhoto && "error" in backPhoto) return { errors: { backPhoto: backPhoto.error } };
+
   const data = {
     code,
-    type: optStr(fd, "type"),
-    unit,
-    widthIn: toInches(width, unit),
-    heightIn: toInches(height, unit),
-    labelCode,
-    labelUnit,
-    labelWidthIn: toInches(labelWidth, labelUnit),
-    labelHeightIn: toInches(labelHeight, labelUnit),
+    type,
+    ...size,
+    labelCode: label.code,
+    labelUnit: label.unit,
+    labelWidthIn: label.widthIn,
+    labelHeightIn: label.heightIn,
     qtyStep,
-    zoneX: x,
-    zoneY: y,
-    zoneW: w,
-    zoneH: h,
-    backZoneX: bx,
-    backZoneY: by,
-    backZoneW: bw,
-    backZoneH: bh,
-    active: fd.get("active") === "on",
-    sortOrder: int(fd, "sortOrder") ?? 0,
+    zoneX: zone.x,
+    zoneY: zone.y,
+    zoneW: zone.w,
+    zoneH: zone.h,
+    backZoneX: backZone.x,
+    backZoneY: backZone.y,
+    backZoneW: backZone.w,
+    backZoneH: backZone.h,
+    active,
   };
-  let pouchId = id;
-  try {
-    if (id) {
-      await db.pouch.update({ where: { id }, data });
-    } else {
-      const pouchRate = paise(fd, "pouchRate");
-      const labelRate = paise(fd, "labelRate");
-      const shippingRate = paise(fd, "shippingRate");
-      const from = dateIST(fd, "effectiveFrom");
-      if (pouchRate == null || pouchRate <= 0) back(here, { error: "Enter the pouch rate in rupees, like 5 or 3.50" });
-      if (labelRate == null || labelRate <= 0) back(here, { error: "Enter the label rate in rupees, like 5 or 3.50" });
-      if (shippingRate == null) back(here, { error: "Enter the shipping rate per pouch in rupees (0 if shipping is free)" });
-      if (!from) back(here, { error: "Pick the date the rates start" });
-      const last = await db.pouch.aggregate({ _max: { sortOrder: true } });
-      const base = { effectiveFrom: from, createdById: user.id };
-      const created = await db.pouch.create({
-        data: {
-          ...data,
-          sortOrder: int(fd, "sortOrder") ?? (last._max.sortOrder ?? 0) + 1,
-          rates: { create: { ...base, ratePaise: pouchRate } },
-          labelRates: { create: { ...base, ratePaise: labelRate } },
-          shippingRates: { create: { ...base, ratePaise: shippingRate } },
-        },
-      });
-      pouchId = created.id;
-    }
-  } catch (e) {
-    if (isUnique(e)) back(here, { error: `A pouch called ${code} already exists. Give this one a different name.` });
-    throw e;
-  }
-  const sides = [
-    { side: "front", field: "photo", remove: "removePhoto" },
-    { side: "back", field: "backPhoto", remove: "removeBackPhoto" },
-  ] as const;
-  for (const { side, field, remove } of sides) {
-    const photo = fd.get(field);
-    if (photo instanceof File && photo.size > 0) {
-      const err = await savePouchImage(pouchId, side, photo);
-      if (err) back(`${MASTERS}/pouches/${pouchId}`, { error: `Pouch ${code} saved, but the ${side} photo wasn't: ${err}` });
-    } else if (fd.get(remove) === "on") {
-      await removePouchImage(pouchId, side);
-    }
-  }
-  done("pouches", id ? `Pouch ${code} saved` : `Pouch ${code} added. Set its fill weights so partners can order it.`);
+  return saving(
+    async () => {
+      let pouchId = id;
+      if (rates) {
+        const last = await db.pouch.aggregate({ _max: { sortOrder: true } });
+        const from = { effectiveFrom: rates.effectiveFrom, createdById: user.id };
+        const created = await db.pouch.create({
+          data: {
+            ...data,
+            sortOrder: (last._max.sortOrder ?? 0) + 1,
+            rates: { create: { ...from, ratePaise: rates.pouchRate } },
+            labelRates: { create: { ...from, ratePaise: rates.labelRate } },
+            shippingRates: { create: { ...from, ratePaise: rates.shippingRate } },
+          },
+        });
+        pouchId = created.id;
+      } else {
+        await db.pouch.update({ where: { id }, data });
+      }
+      if (photo) await savePouchImage(pouchId, "front", photo);
+      else if (fd.get("removePhoto") === "on") await removePouchImage(pouchId, "front");
+      if (backPhoto) await savePouchImage(pouchId, "back", backPhoto);
+      else if (fd.get("removeBackPhoto") === "on") await removePouchImage(pouchId, "back");
+      done("pouches", id ? `Pouch ${code} saved` : `Pouch ${code} added. Set its fill weights so partners can order it.`);
+    },
+    { errors: { code: `There is already a pouch called ${code}. Give this one a different name.` } },
+  );
 }
 
 export async function deletePouch(fd: FormData) {
@@ -385,22 +295,21 @@ export async function deletePouch(fd: FormData) {
 
 // ───────────────────────────── Shipping ─────────────────────────────
 
-export async function saveZone(fd: FormData) {
+export async function saveZone(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN");
   const id = str(fd, "id");
-  const name = str(fd, "name");
-  const known = new Set<string>(INDIAN_STATES);
-  const states = fd.getAll("states").filter((s): s is string => typeof s === "string" && known.has(s));
-  if (!name) back(tabPath("shipping"), { error: "Give the destination group a name, like North East" });
-  if (!states.length) back(tabPath("shipping"), { error: `Tick at least one state for ${name}` });
-  try {
-    if (id) await db.shippingZone.update({ where: { id }, data: { name, states } });
-    else await db.shippingZone.create({ data: { name, states } });
-  } catch (e) {
-    if (isUnique(e)) back(tabPath("shipping"), { error: `A destination group called ${name} already exists` });
-    throw e;
-  }
-  done("shipping", `${name} saved`);
+  const form = FORMS.zone(fd);
+  if ("errors" in form) return form;
+  const { data } = form;
+  return saving(
+    async () => {
+      if (id) await db.shippingZone.update({ where: { id }, data });
+      else await db.shippingZone.create({ data });
+      refresh();
+      return { ok: `${data.name} saved` };
+    },
+    { errors: { name: `There is already a group called ${data.name}` } },
+  );
 }
 
 export async function deleteZone(fd: FormData) {
@@ -415,22 +324,23 @@ export async function deleteZone(fd: FormData) {
   done("shipping", `${zone.name} deleted`);
 }
 
-export async function saveShippingRule(fd: FormData) {
+export async function saveShippingRule(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN");
   const id = str(fd, "id");
-  const rate = paise(fd, "rate");
-  if (rate == null) back(tabPath("shipping"), { error: "Enter the shipping rate per pouch in rupees. Use 0 for free shipping." });
-  const minQty = int(fd, "minQty") || 1;
-  const pouchId = optStr(fd, "pouchId");
-  const zoneId = optStr(fd, "zoneId");
-  const data = { pouchId, zoneId, minQty, ratePaise: rate, sortOrder: int(fd, "sortOrder") ?? 0, active: fd.get("active") === "on" || !id };
-  if (id) {
-    await db.shippingRule.update({ where: { id }, data });
-  } else {
-    const last = await db.shippingRule.aggregate({ _max: { sortOrder: true } });
-    await db.shippingRule.create({ data: { ...data, sortOrder: int(fd, "sortOrder") ?? (last._max.sortOrder ?? 0) + 1 } });
-  }
-  done("shipping", "Shipping rule saved");
+  const form = FORMS.shippingRule(fd);
+  if ("errors" in form) return form;
+  const { rate: ratePaise, minQty, active, ...where } = form.data;
+  const data = { ...where, minQty: minQty ?? 1, ratePaise };
+  return saving(async () => {
+    if (id) {
+      await db.shippingRule.update({ where: { id }, data: { ...data, active } });
+    } else {
+      const last = await db.shippingRule.aggregate({ _max: { sortOrder: true } });
+      await db.shippingRule.create({ data: { ...data, sortOrder: (last._max.sortOrder ?? 0) + 1 } });
+    }
+    refresh();
+    return { ok: "Shipping rule saved" };
+  });
 }
 
 export async function deleteShippingRule(fd: FormData) {
@@ -441,35 +351,29 @@ export async function deleteShippingRule(fd: FormData) {
 
 // ───────────────────────────── Terms ─────────────────────────────
 
-export async function saveTerm(fd: FormData) {
+export async function saveTerm(fd: FormData): Promise<SaveResult> {
   await requireRole("ADMIN");
   const id = str(fd, "id");
-  const name = str(fd, "name");
-  const type = str(fd, "type");
-  if (!name || !["ADVANCE", "SPLIT", "CREDIT"].includes(type)) back(tabPath("terms"), { error: "Give the term a name and type" });
-  const advancePct = type === "ADVANCE" ? 100 : type === "CREDIT" ? 0 : int(fd, "advancePct");
-  if (advancePct == null || advancePct < 0 || advancePct > 100) back(tabPath("terms"), { error: "Advance % must be 0 to 100" });
-  const creditDays = type === "CREDIT" ? int(fd, "creditDays") : null;
-  if (type === "CREDIT" && !creditDays) back(tabPath("terms"), { error: "Credit terms need a number of days" });
-  const isDefault = fd.get("isDefault") === "on";
-  const active = fd.get("active") === "on" || !id;
+  const form = FORMS.term(fd);
+  if ("errors" in form) return form;
+  const data = { ...form.data, active: form.data.active || !id };
   // Partners without a term of their own are on the default, so there is always one and it is active.
-  if (isDefault && !active) back(tabPath("terms"), { error: "The default term has to stay active" });
-  if (id && !isDefault && (await db.paymentTerm.findUnique({ where: { id } }))?.isDefault) {
-    back(tabPath("terms"), { error: `${name} is the default term. To change that, tick Default on another term.` });
+  if (data.isDefault && !data.active) return { error: "The default term has to stay active" };
+  if (id && !data.isDefault && (await db.paymentTerm.findUnique({ where: { id } }))?.isDefault) {
+    return { error: `${data.name} is the default term. To change that, tick Default on another term.` };
   }
-  const data = { name, type: type as "ADVANCE" | "SPLIT" | "CREDIT", advancePct, creditDays, isDefault, active };
-  try {
-    await db.$transaction(async (tx) => {
-      if (isDefault) await tx.paymentTerm.updateMany({ data: { isDefault: false } });
-      if (id) await tx.paymentTerm.update({ where: { id }, data });
-      else await tx.paymentTerm.create({ data });
-    });
-  } catch (e) {
-    if (isUnique(e)) back(tabPath("terms"), { error: `A term called ${name} already exists` });
-    throw e;
-  }
-  done("terms", "Payment term saved");
+  return saving(
+    async () => {
+      await db.$transaction(async (tx) => {
+        if (data.isDefault) await tx.paymentTerm.updateMany({ data: { isDefault: false } });
+        if (id) await tx.paymentTerm.update({ where: { id }, data });
+        else await tx.paymentTerm.create({ data });
+      });
+      refresh();
+      return { ok: "Payment term saved" };
+    },
+    { errors: { name: `There is already a term called ${data.name}` } },
+  );
 }
 
 export async function deleteTerm(fd: FormData) {

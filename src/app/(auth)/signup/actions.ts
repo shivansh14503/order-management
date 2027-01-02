@@ -1,34 +1,17 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { z } from "zod";
-import { str } from "@/lib/forms";
-import { isPhone } from "@/lib/onboarding";
+import { FORMS } from "@/lib/form-checks";
+import { str, type SaveResult } from "@/lib/forms";
 import { getSession } from "@/lib/session";
 import { confirmSignUp, pendingSignUp, resendCode, startSignUp } from "@/lib/sign-up";
 
-export type SignUpState = {
-  error?: string;
-  fieldErrors?: Partial<Record<"name" | "phone" | "email" | "password", string>>;
-  values?: { name: string; phone: string; email: string };
-};
-
-const SignUp = z.object({
-  name: z.string().min(1, "Enter your name").max(120, "Keep this under 120 characters"),
-  phone: z.string().max(20, "That number is too long").refine(isPhone, "Enter a mobile number with at least 10 digits"),
-  email: z.string().toLowerCase().max(200).email("Enter a valid email address"),
-  password: z.string().min(10, "Use at least 10 characters").max(72, "Use at most 72 characters"),
-});
-
-export async function signUp(_prev: SignUpState, fd: FormData): Promise<SignUpState> {
-  const values = { name: str(fd, "name"), phone: str(fd, "phone"), email: str(fd, "email") };
-  const parsed = SignUp.safeParse({ ...values, password: String(fd.get("password") ?? "") });
-  if (!parsed.success) {
-    const f = z.flattenError(parsed.error).fieldErrors;
-    return { values, fieldErrors: { name: f.name?.[0], phone: f.phone?.[0], email: f.email?.[0], password: f.password?.[0] } };
-  }
-  const res = await startSignUp(parsed.data);
-  if ("error" in res) return res.field ? { values, fieldErrors: { [res.field]: res.error } } : { values, error: res.error };
+/** Goes on to the next page when it works. */
+export async function signUp(fd: FormData): Promise<SaveResult> {
+  const form = FORMS.signUp(fd);
+  if ("errors" in form) return form;
+  const res = await startSignUp(form.data);
+  if ("error" in res) return res.field ? { errors: { [res.field]: res.error } } : { error: res.error };
 
   const session = await getSession();
   if ("userId" in res) {

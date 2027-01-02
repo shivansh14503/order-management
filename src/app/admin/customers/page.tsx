@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download, Plus, Search, X } from "lucide-react";
+import { SaveForm } from "@/components/admin/save-form";
 import { CustomerFields } from "@/components/customers/customer-form";
 import { PartyFields } from "@/components/customers/party-fields";
 import { AutoSubmitSelect } from "@/components/ui/auto-submit-select";
@@ -17,6 +18,7 @@ import { formatShortDay } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatRupees } from "@/lib/format";
 import { customerFilters, customersWhere } from "@/lib/admin-queries";
+import { MAX_TEXT } from "@/lib/limits";
 import { BEING_SET_UP } from "@/lib/onboarding";
 import { createCustomer } from "./actions";
 import { InviteForm } from "./login-panels";
@@ -86,6 +88,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
           <input
             name="q"
             defaultValue={q}
+            maxLength={MAX_TEXT.medium}
             placeholder="Search customers"
             aria-label="Search customers"
             className="min-h-[45px] w-72 rounded-field border border-ink bg-white pl-10 pr-4 outline-none focus:shadow-focus"
@@ -201,7 +204,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
 
       {adding ? (
         <SidePanel title="Add a customer" closeHref="/admin/customers">
-          <form action={createCustomer} className="flex flex-col gap-4">
+          <SaveForm check="newCustomer" action={createCustomer} className="flex flex-col gap-4">
             <CustomerFields terms={terms} />
             <PartyFields same />
             <div className="flex flex-wrap gap-3">
@@ -211,7 +214,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/admin/
               </ButtonLink>
             </div>
             <p className="text-sm text-ink/70">Next you can create their login. More delivery addresses can be added on their page.</p>
-          </form>
+          </SaveForm>
         </SidePanel>
       ) : null}
     </div>

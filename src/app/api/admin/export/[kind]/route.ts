@@ -4,6 +4,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { mrpLogFilters, mrpLogWhere } from "@/lib/mrp-log";
 import { reportRange, salesReport } from "@/lib/reports";
+import { phoneInBox } from "@/lib/validate";
 import { STATUS_LABEL, type Status } from "@/lib/workflow";
 
 const ymd = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
@@ -63,7 +64,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/admin/export/[ki
           c.companyName,
           c.contactName,
           c.email,
-          c.phone,
+          c.phone && phoneInBox(c.phone),
           c.gstin,
           c.type === "BULK" ? "Bulk" : "White label",
           c.paymentTerm?.name ?? "Default",

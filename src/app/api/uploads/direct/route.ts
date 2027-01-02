@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCurrentUser } from "@/lib/auth";
-import { MAX_UPLOAD_BYTES, confirmDirectUpload, directUploads, kindForMime, startDirectUpload } from "@/lib/storage";
+import { confirmUpload, directUploads, kindForMime, startDirectUpload } from "@/lib/storage";
+import { uploadError } from "@/lib/validate";
 
 const Body = z.discriminatedUnion("step", [
-  z.object({ step: z.literal("start"), mime: z.string(), size: z.number().int().positive() }),
+  z.object({ step: z.literal("start"), mime: z.string(), size: z.number().int().min(0) }),
   z.object({ step: z.literal("confirm"), key: z.string(), name: z.string() }),
 ]);
 
@@ -24,13 +25,13 @@ export async function POST(request: Request) {
 
   if (body.step === "start") {
     const kind = kindForMime(body.mime);
-    if (!kind) return NextResponse.json({ error: "Upload a PNG, JPG or PDF file" }, { status: 415 });
-    if (body.size > MAX_UPLOAD_BYTES) return NextResponse.json({ error: "Files can be up to 20 MB" }, { status: 413 });
+    const wrong = uploadError({ name: "", type: body.mime, size: body.size });
+    if (!kind || wrong) return NextResponse.json({ error: wrong ?? "Use a PDF, PNG or JPG file" }, { status: 400 });
     return NextResponse.json({ direct: true, ...(await startDirectUpload(`tmp/${user.id}`, kind)) });
   }
 
   if (!body.key.startsWith(`tmp/${user.id}/`)) return NextResponse.json({ error: "Please upload the file again" }, { status: 403 });
-  const res = await confirmDirectUpload(body.key);
+  const res = await confirmUpload(body.key);
   if (!res.ok) return NextResponse.json({ error: res.error }, { status: 415 });
   return NextResponse.json({ key: body.key, name: body.name.slice(0, 200), mime: res.mime, size: res.size });
 }

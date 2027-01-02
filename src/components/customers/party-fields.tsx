@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Input, Label, Select } from "@/components/ui/inputs";
-import { INDIAN_STATES } from "@/lib/states";
-
-export type PartyValue = { name: string | null; line1: string; line2: string | null; city: string; state: string; pincode: string; phone: string | null };
+import { Input, Label, StateSelect } from "@/components/ui/inputs";
+import { CodeInput, PhoneInput } from "@/components/ui/limited-input";
+import type { Place as PartyValue } from "@/lib/form-checks";
+import { MAX_TEXT } from "@/lib/limits";
 
 /**
  * Bill to and ship to, side by side, as partners get them at checkout. Fields
@@ -33,39 +33,31 @@ export function PartyFields({ billing, shipping, same: startSame }: { billing?: 
 }
 
 function Place({ prefix, nameLabel, namePlaceholder, v }: { prefix: "bill" | "ship"; nameLabel: string; namePlaceholder: string; v?: PartyValue | null }) {
-  const known = !v?.state || (INDIAN_STATES as readonly string[]).includes(v.state);
+  const wide = "w-full min-w-0";
   return (
     <>
       <Label text={`${nameLabel} (optional)`}>
-        <Input name={`${prefix}_name`} defaultValue={v?.name ?? ""} placeholder={namePlaceholder} maxLength={120} className="w-full min-w-0" />
+        <Input name={`${prefix}_name`} defaultValue={v?.name ?? ""} placeholder={namePlaceholder} maxLength={MAX_TEXT.name} className={wide} />
       </Label>
       <Label text="Address">
-        <Input name={`${prefix}_line1`} defaultValue={v?.line1} maxLength={200} className="w-full min-w-0" required />
+        <Input name={`${prefix}_line1`} defaultValue={v?.line1} maxLength={MAX_TEXT.line} className={wide} />
       </Label>
       <Label text="Address line 2 (optional)">
-        <Input name={`${prefix}_line2`} defaultValue={v?.line2 ?? ""} maxLength={200} className="w-full min-w-0" />
+        <Input name={`${prefix}_line2`} defaultValue={v?.line2 ?? ""} maxLength={MAX_TEXT.line} className={wide} />
       </Label>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid items-start gap-3 sm:grid-cols-2">
         <Label text="City">
-          <Input name={`${prefix}_city`} defaultValue={v?.city} maxLength={80} className="w-full min-w-0" required />
+          <Input name={`${prefix}_city`} defaultValue={v?.city} maxLength={MAX_TEXT.city} className={wide} />
         </Label>
         <Label text="PIN code">
-          <Input name={`${prefix}_pincode`} defaultValue={v?.pincode} inputMode="numeric" pattern="[0-9]{6}" title="6 digits" className="w-full min-w-0" required />
+          <CodeInput kind="pin" name={`${prefix}_pincode`} defaultValue={v?.pincode} className={wide} />
         </Label>
       </div>
       <Label text="State">
-        <Select name={`${prefix}_state`} defaultValue={v?.state ?? ""} required>
-          <option value="">Choose a state</option>
-          {known ? null : <option value={v!.state}>{v!.state}</option>}
-          {INDIAN_STATES.map((s) => (
-            <option key={s} value={s}>
-              {s}
-            </option>
-          ))}
-        </Select>
+        <StateSelect name={`${prefix}_state`} defaultValue={v?.state} />
       </Label>
       <Label text="Phone (optional)">
-        <Input name={`${prefix}_phone`} defaultValue={v?.phone ?? ""} maxLength={20} className="w-full min-w-0" />
+        <PhoneInput name={`${prefix}_phone`} defaultValue={v?.phone ?? ""} />
       </Label>
     </>
   );

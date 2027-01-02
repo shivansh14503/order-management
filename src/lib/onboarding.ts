@@ -1,5 +1,5 @@
-import { GSTIN_RE } from "@/lib/party";
-import type { INDIAN_STATES } from "@/lib/states";
+import { city, companyName, day, email, form, fssai, gstin, may, need, oneOf, pan, personName, phone, pin, state, street, unused, type Check, type Checked, type FieldErrors } from "@/lib/field-checks";
+import { dropUnseen, FSSAI_LENGTH, panFromGstin, tooLong, yearsOn } from "@/lib/validate";
 
 /**
  * Rules for a partner setting up their account, kept pure so the browser, the
@@ -49,78 +49,28 @@ export function stepAt(n: number): SetupStep {
   return SETUP_STEPS[Math.min(Math.max(n, 1), SETUP_STEPS.length) - 1].slug;
 }
 
-// ───────────────────────────── Tax numbers ─────────────────────────────
-
-/** PAN: five letters, four digits, a letter. */
-export const PAN_RE = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
-
-/** The state behind the first two digits of a GSTIN. */
-const GST_STATES: Record<string, (typeof INDIAN_STATES)[number]> = {
-  "01": "Jammu and Kashmir",
-  "02": "Himachal Pradesh",
-  "03": "Punjab",
-  "04": "Chandigarh",
-  "05": "Uttarakhand",
-  "06": "Haryana",
-  "07": "Delhi",
-  "08": "Rajasthan",
-  "09": "Uttar Pradesh",
-  "10": "Bihar",
-  "11": "Sikkim",
-  "12": "Arunachal Pradesh",
-  "13": "Nagaland",
-  "14": "Manipur",
-  "15": "Mizoram",
-  "16": "Tripura",
-  "17": "Meghalaya",
-  "18": "Assam",
-  "19": "West Bengal",
-  "20": "Jharkhand",
-  "21": "Odisha",
-  "22": "Chhattisgarh",
-  "23": "Madhya Pradesh",
-  "24": "Gujarat",
-  "26": "Dadra and Nagar Haveli and Daman and Diu",
-  "27": "Maharashtra",
-  "29": "Karnataka",
-  "30": "Goa",
-  "31": "Lakshadweep",
-  "32": "Kerala",
-  "33": "Tamil Nadu",
-  "34": "Puducherry",
-  "35": "Andaman and Nicobar Islands",
-  "36": "Telangana",
-  "37": "Andhra Pradesh",
-  "38": "Ladakh",
-};
-
-export const gstState = (gstin: string) => GST_STATES[gstin.slice(0, 2)] ?? null;
-export const isGstin = (gstin: string) => GSTIN_RE.test(gstin) && gstState(gstin) !== null;
-/** Characters 3 to 12 of a GSTIN are the holder's PAN. */
-export const panFromGstin = (gstin: string) => gstin.slice(2, 12);
-
-/** What someone types into a GSTIN or PAN box: capitals and digits only. */
-export const cleanCode = (value: string, length: number) => value.toUpperCase().replace(/[^0-9A-Z]/g, "").slice(0, length);
-
 // ───────────────────────────── Address box ─────────────────────────────
 
 const LINE_MAX = 200;
 export const ADDRESS_MAX = 380;
+
+const oneLine = (text: string) =>
+  text
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/[\s,]+$/, ""))
+    .filter(Boolean)
+    .join(", ");
 
 /**
  * One big address box in, line 1 and line 2 out, because orders, invoices and
  * the checkout keep an address as two short lines.
  */
 export function splitAddress(text: string): { line1: string; line2: string | null } {
-  const parts = text
-    .split(/\r?\n/)
-    .map((l) => l.trim().replace(/[\s,]+$/, ""))
-    .filter(Boolean);
-  const all = parts.join(", ");
+  const all = oneLine(text);
   if (all.length <= LINE_MAX) return { line1: all, line2: null };
-  // Break after the last comma that fits, else the last space, else mid-word.
+  // Break after the last comma, else the last space, that leaves room for the rest; else mid-word.
   const head = all.slice(0, LINE_MAX);
-  const cut = head.lastIndexOf(", ") > 0 ? head.lastIndexOf(", ") : head.lastIndexOf(" ") > 0 ? head.lastIndexOf(" ") : LINE_MAX;
+  const cut = [head.lastIndexOf(", "), head.lastIndexOf(" ")].find((at) => at > 0 && all.length - at - 1 <= LINE_MAX) ?? LINE_MAX;
   return { line1: all.slice(0, cut), line2: all.slice(cut).replace(/^[\s,]+/, "").slice(0, LINE_MAX) };
 }
 
@@ -163,7 +113,7 @@ export function pickValues<K extends string>(input: unknown, keys: readonly K[])
   if (typeof input !== "object" || input === null) return out;
   for (const k of keys) {
     const v = (input as Record<string, unknown>)[k];
-    if (typeof v === "string") out[k] = v.slice(0, 500);
+    if (typeof v === "string") out[k] = dropUnseen(v).slice(0, 500);
   }
   return out;
 }
@@ -183,90 +133,64 @@ export type CompanyData = {
   /** null = the same as billing. */
   shipping: PlaceData | null;
 };
-type Errors<K extends string> = Partial<Record<K, string>>;
 
-export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const address: Check<string> = (t, today) => street(ADDRESS_MAX)(oneLine(t), today);
+const PLACE = { name: may(personName), address: need("Enter the address", address), state: need("Choose the state", state), city: need("Enter the city", city), pincode: need("Enter the PIN code", pin) };
 
-/** A phone number people can be called on: 10 to 15 digits, however it is spaced. */
-export function isPhone(value: string) {
-  const digits = value.replace(/\D/g, "");
-  return /^\+?[\d\s()-]+$/.test(value.trim()) && digits.length >= 10 && digits.length <= 15;
+function checkPlace(prefix: "bill_" | "ship_", input: Partial<CompanyValues>): Checked<PlaceData> {
+  const res = form(PLACE, undefined, prefix)(input);
+  if ("errors" in res) return res;
+  const { address, ...place } = res.data;
+  return { data: { ...place, ...splitAddress(address), phone: null } };
 }
 
-export function checkCompany(input: Partial<CompanyValues>): { data: CompanyData } | { errors: Errors<CompanyField> } {
-  const v = (k: CompanyField) => (input[k] ?? "").trim();
-  const errors: Errors<CompanyField> = {};
-  const need = (k: CompanyField, message: string, max = 120) => {
-    if (!v(k)) errors[k] = message;
-    else if (v(k).length > max) errors[k] = `Keep this under ${max} characters`;
-  };
-
-  need("companyName", "Enter your company name", 160);
-  if (!(v("businessType") in BUSINESS_TYPES)) errors.businessType = "Choose the type of business";
-  need("contactName", "Enter the contact person's name");
-  if (!isPhone(v("phone"))) errors.phone = "Enter a mobile number with at least 10 digits";
-  if (!EMAIL_RE.test(v("email"))) errors.email = "Enter a valid email address";
-
-  const hasGstin = v("hasGstin") !== "no";
-  const gstin = cleanCode(v("gstin"), 15);
-  const pan = hasGstin ? panFromGstin(gstin) : cleanCode(v("pan"), 10);
-  if (hasGstin && !isGstin(gstin)) errors.gstin = "That GSTIN doesn't look right. It has 15 characters, like 06ABCDE1234F1Z5";
-  if (!hasGstin && !PAN_RE.test(pan)) errors.pan = "That PAN doesn't look right. It has 10 characters, like ABCDE1234F";
-
-  const place = (prefix: "bill" | "ship"): PlaceData => {
-    const f = (k: "name" | "address" | "state" | "city" | "pincode") => `${prefix}_${k}` as CompanyField;
-    if (v(f("name")).length > 120) errors[f("name")] = "Keep this under 120 characters";
-    need(f("address"), "Enter the address", ADDRESS_MAX);
-    need(f("state"), "Choose the state", 80);
-    need(f("city"), "Enter the city", 80);
-    if (!/^[1-9]\d{5}$/.test(v(f("pincode")))) errors[f("pincode")] = "A PIN code has 6 digits";
-    return { name: v(f("name")) || null, ...splitAddress(v(f("address"))), city: v(f("city")), state: v(f("state")), pincode: v(f("pincode")), phone: null };
-  };
-  const billing = place("bill");
-  const shipping = v("shipSame") === "no" ? place("ship") : null;
-
-  if (Object.keys(errors).length) return { errors };
+/** The company step. The page runs it while it is filled in, and the server before it is saved. */
+export function checkCompany(input: Partial<CompanyValues>): Checked<CompanyData> {
+  const hasGstin = input.hasGstin !== "no";
+  const company = form({
+    companyName: need("Enter your company name", companyName),
+    businessType: need("Choose the type of business", oneOf(Object.keys(BUSINESS_TYPES) as BusinessType[], "Choose the type of business")),
+    contactName: need("Enter the contact person's name", personName),
+    phone: need("Enter the mobile number", phone),
+    email: need("Enter the email", email),
+    gstin: hasGstin ? need("Enter your GSTIN", gstin) : unused,
+    pan: hasGstin ? unused : need("Enter your PAN", pan),
+  })(input);
+  const billing = checkPlace("bill_", input);
+  const shipping = input.shipSame === "no" ? checkPlace("ship_", input) : { data: null };
+  if ("errors" in company || "errors" in billing || "errors" in shipping) {
+    return { errors: { ...("errors" in company ? company.errors : {}), ...("errors" in billing ? billing.errors : {}), ...("errors" in shipping ? shipping.errors : {}) } };
+  }
+  const c = company.data;
   return {
-    data: {
-      companyName: v("companyName"),
-      businessType: v("businessType") as BusinessType,
-      contactName: v("contactName"),
-      phone: v("phone"),
-      whatsappOptIn: v("whatsapp") === "yes",
-      email: v("email").toLowerCase(),
-      hasGstin,
-      gstin: hasGstin ? gstin : null,
-      pan,
-      billing,
-      shipping,
-    },
+    data: { ...c, whatsappOptIn: input.whatsapp === "yes", hasGstin, pan: c.gstin ? panFromGstin(c.gstin) : c.pan!, billing: billing.data, shipping: shipping.data },
   };
 }
 
 // ───────────────────────────── FSSAI ─────────────────────────────
-
-export const FSSAI_LENGTH = 14;
-export const cleanDigits = (value: string, length: number) => value.replace(/\D/g, "").slice(0, length);
 
 /** FSSAI numbers starting with 1 are licences, with 2 registrations. */
 export function fssaiKind(number: string): "Licence number" | "Registration number" | "FSSAI number" {
   return number[0] === "1" ? "Licence number" : number[0] === "2" ? "Registration number" : "FSSAI number";
 }
 
+const fssaiStep = form({
+  number: need(`Enter the ${FSSAI_LENGTH} digits on the certificate`, fssai),
+  validUntil: may(
+    day({
+      from: (today) => today,
+      early: "That date has passed. Add your current certificate.",
+      to: (today) => yearsOn(today, 10),
+      late: "That is more than 10 years away. Check the year.",
+    }),
+  ),
+});
+
 /** `today` is yyyy-mm-dd in India time. */
-export function checkFssai(
-  input: Partial<FssaiValues>,
-  today: string,
-): { data: { hasFssai: boolean; fssaiNumber: string | null; validUntil: string | null } } | { errors: Errors<"number" | "validUntil"> } {
-  if ((input.hasFssai ?? "yes") === "no") return { data: { hasFssai: false, fssaiNumber: null, validUntil: null } };
-  const number = cleanDigits(input.number ?? "", 18);
-  const validUntil = (input.validUntil ?? "").trim();
-  const errors: Errors<"number" | "validUntil"> = {};
-  if (number.length !== FSSAI_LENGTH) errors.number = `An FSSAI number has ${FSSAI_LENGTH} digits`;
-  if (validUntil && !/^\d{4}-\d{2}-\d{2}$/.test(validUntil)) errors.validUntil = "Use dd/mm/yyyy, like 19/12/2027";
-  else if (validUntil && validUntil < today) errors.validUntil = "That date has passed. Add your current certificate.";
-  if (Object.keys(errors).length) return { errors };
-  return { data: { hasFssai: true, fssaiNumber: number, validUntil: validUntil || null } };
+export function checkFssai(input: Partial<FssaiValues>, today?: string): Checked<{ hasFssai: boolean; fssaiNumber: string | null; validUntil: Date | null }> {
+  if (input.hasFssai === "no") return { data: { hasFssai: false, fssaiNumber: null, validUntil: null } };
+  const res = fssaiStep(input, today);
+  return "errors" in res ? res : { data: { hasFssai: true, fssaiNumber: res.data.number, validUntil: res.data.validUntil } };
 }
 
 /** True only for a partner who said "not yet". Customers who were never asked are left alone. */
@@ -303,6 +227,27 @@ export const DEFAULT_PARTNER_SETUP: PartnerSetup = {
   noFssai: "hold",
   opening: "check",
 };
+
+export const DOCUMENT_NAME_MAX = 80;
+export const DOCUMENT_HELP_MAX = 160;
+export const MAX_DOCUMENTS = 20;
+
+/** The team's own documents need a name of their own. Mistakes go under `name:` and `help:` with the document's key. */
+export function checkDocuments(types: DocumentType[]): FieldErrors {
+  const errors: FieldErrors = {};
+  const names = new Set<string>();
+  for (const d of types) {
+    const name = d.name.trim();
+    if (!(BUILT_IN_DOCUMENTS as readonly string[]).includes(d.key)) {
+      if (!name) errors[`name:${d.key}`] = "Enter the name of the document";
+      else if (name.length > DOCUMENT_NAME_MAX) errors[`name:${d.key}`] = tooLong(name.length, DOCUMENT_NAME_MAX);
+      else if (names.has(name.toLowerCase())) errors[`name:${d.key}`] = "You already ask for this document";
+      if (d.help.length > DOCUMENT_HELP_MAX) errors[`help:${d.key}`] = tooLong(d.help.length, DOCUMENT_HELP_MAX);
+    }
+    names.add(name.toLowerCase());
+  }
+  return errors;
+}
 
 export type AskedDocument = Omit<DocumentType, "ask"> & { required: boolean; tag: string };
 

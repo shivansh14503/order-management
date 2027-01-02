@@ -1,8 +1,9 @@
 import "server-only";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { MAX_UPLOAD_BYTES } from "@/lib/limits";
 import { EXTRA_FILE } from "@/lib/onboarding";
-import { MAX_UPLOAD_BYTES, mimeForKey, moveFile, removeFile } from "@/lib/storage";
+import { mimeForKey, moveFile, removeFile } from "@/lib/storage";
 
 /** What /api/uploads hands the browser, sent back when the file is attached. */
 export const UploadedFileInput = z.object({ key: z.string().max(200), name: z.string().max(200), size: z.number().int().min(0).max(MAX_UPLOAD_BYTES) });

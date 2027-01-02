@@ -1,20 +1,24 @@
 "use client";
 
 import { Check, Lock, Minus, Plus, SlidersHorizontal, Trash2, TrendingDown } from "lucide-react";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { placeOrder } from "@/app/portal/orders/actions";
+import { useSave } from "@/components/admin/save-form";
+import { AcceptTerms } from "@/components/orders/accept-terms";
 import { ArtworkPicker } from "@/components/orders/artwork-picker";
+import { PartyStep, type Delivery, type SavedAddress } from "@/components/orders/party-step";
 import type { UploadedFile } from "@/lib/upload-client";
 import { ProductCardBody, ProductPhoto, productCardClass } from "@/components/orders/product-photo";
 import { DEFAULT_PLACEMENT, PouchBackMockup, PouchMockup, type Placement } from "@/components/orders/pouch-mockup";
 import type { Catalog, CatalogOption } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
 import { formatCount, formatGrams, formatPaise } from "@/lib/format";
-import { BillTo, ShipTo, type BillToValue, type ShipToValue } from "@/lib/party";
+import { MAX_LINES, MAX_QTY } from "@/lib/limits";
+import { shipToBilling, type BillToValue, type ShipToValue } from "@/lib/party";
 import { nextVolumeOffer, priceLines, volumeInput, type OrderLine } from "@/lib/line-price";
-import { checkFillGrams, checkMrp, checkQuantity, gstEstimate, lineTotal, orderableQty, orderTotals, rupeesToPaise } from "@/lib/pricing";
+import { checkFillGrams, checkMrp, checkQuantity, checkTotal, gstEstimate, lineTotal, orderableQty, orderTotals, rupeesToPaise } from "@/lib/pricing";
 import { displayName } from "@/lib/sizes";
-import { INDIAN_STATES } from "@/lib/states";
+import { formatPhone, typedCount } from "@/lib/validate";
 import { gramsByProduct, volumeTiers } from "@/lib/volume";
 
 type Line = OrderLine & {
@@ -24,7 +28,6 @@ type Line = OrderLine & {
   mrp: string;
 };
 const mrpOf = (l: Line) => (checkMrp(rupeesToPaise(l.mrp)) ? null : rupeesToPaise(l.mrp));
-type SavedAddress = { id: string; label: string; line1: string; line2: string | null; city: string; state: string; pincode: string; phone: string | null };
 type Step = "fruit" | "pouch" | "label" | "more" | "party" | "review";
 
 const TRACK: { key: Step; label: string }[] = [
@@ -65,19 +68,17 @@ export function OrderWizard({
   const [step, setStep] = useState<Step>("fruit");
   const [lines, setLines] = useState<Line[]>([]);
   const [draft, setDraft] = useState<Line | null>(null);
-  const [billTo, setBillTo] = useState<BillToValue>(party.billTo);
-  const [sameAsBilling, setSameAsBilling] = useState(sameAddress(party.billTo, party.shipTo));
-  const [shipTo, setShipTo] = useState<ShipToValue>(party.shipTo);
-  const [partyErrors, setPartyErrors] = useState<string[]>([]);
-  const [notes, setNotes] = useState("");
+  const [delivery, setDelivery] = useState<Delivery>({ billTo: party.billTo, shipTo: party.shipTo, same: sameAddress(party.billTo, party.shipTo), notes: "" });
   const [accept, setAccept] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  /** Someone pressed Confirm without accepting the terms. */
+  const [termsMissing, setTermsMissing] = useState(false);
+  const { save, error, pending } = useSave();
 
   const product = (id: string) => catalog.products.find((p) => p.id === id)!;
   const pouch = (id: string) => catalog.pouches.find((p) => p.id === id)!;
   const option = (l: { productId: string; pouchId: string }) => product(l.productId).options.find((o) => o.pouchId === l.pouchId)!;
-  const shipping = sameAsBilling ? toShip(billTo) : shipTo;
+  const { billTo, notes } = delivery;
+  const shipping = delivery.same ? shipToBilling(billTo) : delivery.shipTo;
   // The rate per kg depends on all of a fruit on the order, and shipping on the pouch, the quantity and where it ships to.
   const pricesOf = (ls: OrderLine[]) => priceLines(ls, catalog, shipping.state);
 
@@ -88,6 +89,7 @@ export function OrderWizard({
   }, [lines, shipping.state]);
   const totals = orderTotals(priced.map((p) => ({ lineTotalPaise: p.total, gstBps: p.gstBps })));
   const gstTotal = priced.reduce((s, l) => s + gstEstimate(l.total, l.gstBps), 0);
+  const totalError = checkTotal(totals.totalPaise);
 
   // The fruit being set up is priced together with the lines already on the order.
   const withDraft = draft ? [...lines, draft] : lines;
@@ -137,35 +139,30 @@ export function OrderWizard({
     setStep("more");
   }
 
-  function toReview() {
-    const errs = [
-      ...(BillTo.safeParse(billTo).error?.issues.map((i) => `Billing: ${i.message}`) ?? []),
-      ...(ShipTo.safeParse(shipping).error?.issues.map((i) => `Shipping: ${i.message}`) ?? []),
-    ];
-    setPartyErrors(errs);
-    if (!errs.length) setStep("review");
-  }
-
   function submit() {
-    setError(null);
-    startTransition(async () => {
-      const res = await placeOrder({
-        lines: lines.map((l) => ({
-          productId: l.productId,
-          pouchId: l.pouchId,
-          fillGrams: l.fillGrams,
-          quantity: l.quantity,
-          artwork: l.artwork,
-          placement: l.placement,
-          mrpPaise: mrpOf(l),
-        })),
-        billTo,
-        shipTo: shipping,
-        notes,
-        acceptTerms: accept,
-      }, testCustomerId);
-      if (res?.error) setError(res.error);
-    });
+    setTermsMissing(!accept);
+    if (!accept || totalError) return;
+    // When it works, the page moves on to the order by itself.
+    save(() =>
+      placeOrder(
+        {
+          lines: lines.map((l) => ({
+            productId: l.productId,
+            pouchId: l.pouchId,
+            fillGrams: l.fillGrams,
+            quantity: l.quantity,
+            artwork: l.artwork,
+            placement: l.placement,
+            mrpPaise: mrpOf(l),
+          })),
+          billTo,
+          shipTo: shipping,
+          notes,
+          acceptTerms: accept,
+        },
+        testCustomerId,
+      ),
+    );
   }
 
   const at = trackIndex(step);
@@ -324,7 +321,7 @@ export function OrderWizard({
                 <span className="rounded-pill border border-leaf px-3 py-0.5 text-leaf-deep">{displayName(draftPouch.labelCode)} label included</span>
               </p>
               <div className="mt-5 flex flex-wrap items-center gap-4">
-                <div className="flex items-center rounded-stepper border border-ink bg-white">
+                <div className={cn("flex items-center rounded-stepper border bg-white", qtyError ? "border-danger" : "border-ink")}>
                   <button
                     type="button"
                     aria-label="Fewer"
@@ -338,14 +335,16 @@ export function OrderWizard({
                     inputMode="numeric"
                     value={draft.quantity ? String(draft.quantity) : ""}
                     onFocus={(e) => e.target.select()}
-                    onChange={(e) => setQuantity(Number(e.target.value.replace(/\D/g, "")) || 0)}
+                    aria-invalid={qtyError ? true : undefined}
+                    aria-describedby="quantity-note"
+                    onChange={(e) => setQuantity(typedCount(draft.quantity, e.target.value, MAX_QTY))}
                     className="w-28 bg-transparent text-center text-xl outline-none"
                   />
                   <button type="button" aria-label="More" className="grid size-12 place-items-center" onClick={() => setQuantity(orderableQty(draft.quantity + 1, draftPouch))}>
                     <Plus className="size-4" />
                   </button>
                 </div>
-                <p className={cn("text-sm", qtyError ? "text-danger" : "text-ink/70")} data-testid="order-weight">
+                <p id="quantity-note" className={cn("text-sm", qtyError ? "text-danger" : "text-ink/70")} data-testid="order-weight">
                   {qtyError ?? (
                     <>
                       {formatCount(draft.quantity)} × {draft.fillGrams} g = {formatGrams(draftGrams)} of {product(draft.productId).name}
@@ -419,10 +418,11 @@ export function OrderWizard({
                       value={draft.mrp}
                       onChange={(e) => setDraft({ ...draft, mrp: e.target.value })}
                       inputMode="decimal"
+                      maxLength={12}
                       placeholder="99"
                       aria-invalid={mrpError ? true : undefined}
                       aria-describedby="mrp-note"
-                      className="min-h-[45px] rounded-field border border-ink bg-white px-4 text-lg outline-none focus:shadow-focus"
+                      className={cn("min-h-[45px] rounded-field border bg-white px-4 text-lg outline-none focus:shadow-focus", mrpError ? "border-danger" : "border-ink")}
                     />
                     <span id="mrp-note" className={cn("text-sm", mrpError ? "text-danger" : "text-ink/70")}>
                       {mrpError ?? "The price of one pouch to your customers, including taxes. You can also add it later from the order page."}
@@ -459,87 +459,36 @@ export function OrderWizard({
                   </li>
                 ))}
               </ul>
-              <div className="flex flex-wrap gap-3">
-                <SecondaryButton onClick={() => setStep("fruit")}>
+              {totalError ? <Problem>{totalError}</Problem> : null}
+              <div className="flex flex-wrap items-center gap-3">
+                <SecondaryButton disabled={lines.length >= MAX_LINES} onClick={() => setStep("fruit")}>
                   <Plus className="size-4" /> Add another fruit
                 </SecondaryButton>
-                <PrimaryButton disabled={!lines.length} onClick={() => setStep("party")}>
+                <PrimaryButton disabled={!lines.length || !!totalError} onClick={() => setStep("party")}>
                   No, continue to billing &amp; shipping
                 </PrimaryButton>
+                {lines.length >= MAX_LINES ? <span className="text-sm text-ink/70">One order can have up to {MAX_LINES} fruits.</span> : null}
               </div>
             </section>
           ) : null}
 
           {step === "party" ? (
-            <section className="flex flex-col gap-5">
-              <h2 className="text-[27px] text-leaf">4. Billing &amp; shipping</h2>
-              <p className="-mt-3 text-sm text-ink/70">
-                {party.source === "tally" ? "Filled in from your account in our books." : "Filled in from your SnoBite profile."} Change anything for this order.
-              </p>
-              <div className="grid gap-5 md:grid-cols-2">
-                <fieldset className="leaf flex flex-col gap-3 bg-mint-soft p-5">
-                  <legend className="sr-only">Billing details</legend>
-                  <h3 className="text-[21px] text-ocean">Billing details</h3>
-                  <PartyField label="Company name" value={billTo.name} onChange={(v) => setBillTo({ ...billTo, name: v })} />
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <PartyField label="GSTIN" value={billTo.gstin} onChange={(v) => setBillTo({ ...billTo, gstin: v.toUpperCase() })} optional />
-                    <PartyField label="Phone" value={billTo.phone} onChange={(v) => setBillTo({ ...billTo, phone: v })} optional />
-                  </div>
-                  <PartyField label="Billing email" value={billTo.email} onChange={(v) => setBillTo({ ...billTo, email: v })} optional />
-                  <AddressFields value={billTo} onChange={(patch) => setBillTo({ ...billTo, ...patch })} prefix="Billing" />
-                </fieldset>
-
-                <fieldset className="leaf flex flex-col gap-3 bg-white p-5 ring-1 ring-mint">
-                  <legend className="sr-only">Shipping details</legend>
-                  <h3 className="text-[21px] text-ocean">Shipping details</h3>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={sameAsBilling}
-                      onChange={(e) => {
-                        setSameAsBilling(e.target.checked);
-                        if (!e.target.checked) setShipTo(toShip(billTo));
-                      }}
-                      className="size-4 accent-leaf"
-                    />
-                    Same as billing details
-                  </label>
-                  {!sameAsBilling && savedAddresses.length ? (
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="text-ink/70">Use a saved address:</span>
-                      {savedAddresses.map((a) => (
-                        <button
-                          key={a.id}
-                          type="button"
-                          onClick={() => setShipTo({ ...shipTo, line1: a.line1, line2: a.line2 ?? "", city: a.city, state: a.state, pincode: a.pincode, phone: a.phone ?? shipTo.phone })}
-                          className="rounded-pill border border-ocean px-3 py-1 text-ocean hover:bg-ocean hover:text-white"
-                        >
-                          {a.label}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                  <PartyField label="Receiver name" value={shipping.name} onChange={(v) => setShipTo({ ...shipTo, name: v })} disabled={sameAsBilling} />
-                  <PartyField label="Receiver phone" value={shipping.phone} onChange={(v) => setShipTo({ ...shipTo, phone: v })} disabled={sameAsBilling} optional />
-                  <AddressFields value={shipping} onChange={(patch) => setShipTo({ ...shipTo, ...patch })} disabled={sameAsBilling} prefix="Shipping" />
-                </fieldset>
-              </div>
-              <label className="flex flex-col gap-1">
-                <span className="text-xs uppercase tracking-[1px] text-ink/70">Notes for the team (optional)</span>
-                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="rounded-field border border-ink bg-white px-5 py-3 outline-none focus:shadow-focus" />
-              </label>
-              {partyErrors.length ? (
-                <ul role="alert" className="rounded-field bg-strawberry/70 px-5 py-3 text-sm">
-                  {partyErrors.map((e) => (
-                    <li key={e}>{e}</li>
-                  ))}
-                </ul>
-              ) : null}
-              <div className="flex flex-wrap gap-3">
-                <PrimaryButton onClick={toReview}>Review order</PrimaryButton>
-                <SecondaryButton onClick={() => setStep("more")}>Back</SecondaryButton>
-              </div>
-            </section>
+            <PartyStep
+              value={delivery}
+              onChange={setDelivery}
+              savedAddresses={savedAddresses}
+              intro={party.source === "tally" ? "Filled in from your account in our books." : "Filled in from your SnoBite profile."}
+              buttons={
+                <>
+                  <PrimaryButton type="submit">Review order</PrimaryButton>
+                  <SecondaryButton onClick={() => setStep("more")}>Back</SecondaryButton>
+                </>
+              }
+              onDone={(checked) => {
+                setDelivery(checked);
+                setStep("review");
+              }}
+            />
           ) : null}
 
           {step === "review" ? (
@@ -640,23 +589,16 @@ export function OrderWizard({
               <p className="text-sm">
                 <b>Payment:</b> {termName}
                 {notes ? (
-                  <>
+                  <span className="[overflow-wrap:anywhere]">
                     {" "}
                     · <b>Notes:</b> {notes}
-                  </>
+                  </span>
                 ) : null}
               </p>
-              <label className="flex items-start gap-3 text-sm">
-                <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} className="mt-1 size-4 accent-leaf" />
-                <span>{orderTerms}</span>
-              </label>
-              {error ? (
-                <p role="alert" className="rounded-field bg-strawberry/70 px-5 py-3 text-sm">
-                  {error}
-                </p>
-              ) : null}
+              <AcceptTerms terms={orderTerms} accepted={accept} missing={termsMissing} onChange={setAccept} />
+              {(totalError ?? error) ? <Problem>{totalError ?? error}</Problem> : null}
               <div className="flex flex-wrap gap-3">
-                <PrimaryButton disabled={!accept || pending} onClick={submit}>
+                <PrimaryButton disabled={pending} onClick={submit}>
                   {pending ? "Placing order…" : `Confirm order · ${formatPaise(totals.totalPaise)}`}
                 </PrimaryButton>
                 <SecondaryButton onClick={() => setStep("party")}>Back</SecondaryButton>
@@ -730,78 +672,13 @@ function mrpText(l: Line) {
   return paise != null ? `MRP ${formatPaise(paise)}` : "MRP: add later";
 }
 
-function toShip(b: BillToValue): ShipToValue {
-  return { name: b.name, line1: b.line1, line2: b.line2, city: b.city, state: b.state, pincode: b.pincode, phone: b.phone };
-}
-
 function sameAddress(b: BillToValue, s: ShipToValue) {
   return (["line1", "line2", "city", "state", "pincode"] as const).every((k) => b[k].trim() === s[k].trim());
 }
 
-function PartyField({
-  label,
-  value,
-  onChange,
-  disabled,
-  optional,
-  list,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  disabled?: boolean;
-  optional?: boolean;
-  list?: string;
-}) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="text-xs uppercase tracking-[1px] text-ink/70">
-        {label}
-        {optional ? <span className="normal-case tracking-normal text-ink/50"> (optional)</span> : null}
-      </span>
-      <input
-        value={value}
-        disabled={disabled}
-        list={list}
-        onChange={(e) => onChange(e.target.value)}
-        className="min-h-[45px] rounded-field border border-ink bg-white px-4 outline-none focus:shadow-focus disabled:border-ink/20 disabled:bg-ink/5 disabled:text-ink/70"
-      />
-    </label>
-  );
-}
-
-function AddressFields({
-  value,
-  onChange,
-  disabled,
-  prefix,
-}: {
-  value: { line1: string; line2: string; city: string; state: string; pincode: string };
-  onChange: (patch: Partial<{ line1: string; line2: string; city: string; state: string; pincode: string }>) => void;
-  disabled?: boolean;
-  prefix: string;
-}) {
-  return (
-    <div className="flex flex-col gap-3" aria-label={`${prefix} address`} role="group">
-      <datalist id="indian-states">
-        {INDIAN_STATES.map((s) => (
-          <option key={s} value={s} />
-        ))}
-      </datalist>
-      <PartyField label="Address" value={value.line1} onChange={(v) => onChange({ line1: v })} disabled={disabled} />
-      <PartyField label="Address line 2" value={value.line2} onChange={(v) => onChange({ line2: v })} disabled={disabled} optional />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <PartyField label="City" value={value.city} onChange={(v) => onChange({ city: v })} disabled={disabled} />
-        <PartyField label="State" value={value.state} onChange={(v) => onChange({ state: v })} disabled={disabled} list="indian-states" />
-        <PartyField label="Pincode" value={value.pincode} onChange={(v) => onChange({ pincode: v.replace(/\D/g, "").slice(0, 6) })} disabled={disabled} />
-      </div>
-    </div>
-  );
-}
-
 function PartyBlock({ value }: { value: ShipToValue }) {
   return (
-    <address className="not-italic">
+    <address className="not-italic [overflow-wrap:anywhere]">
       <b>{value.name}</b>
       <br />
       {value.line1}
@@ -811,10 +688,18 @@ function PartyBlock({ value }: { value: ShipToValue }) {
       {value.phone ? (
         <>
           <br />
-          {value.phone}
+          {formatPhone(value.phone)}
         </>
       ) : null}
     </address>
+  );
+}
+
+function Problem({ children }: { children: React.ReactNode }) {
+  return (
+    <p role="alert" className="rounded-field bg-strawberry/70 px-5 py-3 text-sm">
+      {children}
+    </p>
   );
 }
 

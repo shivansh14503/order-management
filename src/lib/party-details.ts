@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { EMPTY_BILL_TO, EMPTY_SHIP_TO, partyAddresses, type BillToValue, type ShipToValue } from "@/lib/party";
+import { phoneInBox, stateName } from "@/lib/validate";
 
 export type PartyDetails = {
   billTo: BillToValue;
@@ -28,9 +29,11 @@ export async function getPartyDetails(customerId: string): Promise<PartyDetails>
   if (tally) return { ...tally, source: "tally" };
 
   const { billing, shipping } = partyAddresses(customer.addresses);
+  // Saved before phones were kept as 10 digits and states picked from a list.
+  const phone = (saved: string | null | undefined) => phoneInBox(saved ?? customer.phone ?? "");
   const place = (a: (typeof customer.addresses)[number] | null) =>
-    a ? { line1: a.line1, line2: a.line2 ?? "", city: a.city, state: a.state, pincode: a.pincode, phone: a.phone ?? customer.phone ?? "" }
-      : { ...EMPTY_SHIP_TO, phone: customer.phone ?? "" };
+    a ? { line1: a.line1, line2: a.line2 ?? "", city: a.city, state: stateName(a.state) ?? "", pincode: a.pincode, phone: phone(a.phone) }
+      : { ...EMPTY_SHIP_TO, phone: phone(null) };
   return {
     billTo: { ...EMPTY_BILL_TO, ...place(billing), name: billing?.name || customer.companyName, gstin: customer.gstin ?? "", email: customer.email ?? "" },
     shipTo: { ...place(shipping), name: shipping?.name || customer.contactName || customer.companyName },

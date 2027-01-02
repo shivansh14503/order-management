@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Download } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { DateInput } from "@/components/ui/date-input";
-import { Label } from "@/components/ui/inputs";
+import { DateRangeForm } from "@/components/admin/date-range-form";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { Table, Td, Th } from "@/components/ui/table";
@@ -98,17 +96,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/admin/re
             );
           })}
         </nav>
-        <form className="flex flex-wrap items-end gap-3">
-          <Label text="From">
-            <DateInput name="from" defaultValue={range.fromStr} />
-          </Label>
-          <Label text="To">
-            <DateInput name="to" defaultValue={range.toStr} />
-          </Label>
-          <Button type="submit" size="sm" variant="outline">
-            Show
-          </Button>
-        </form>
+        <DateRangeForm key={rangeQuery} from={range.fromStr} to={range.toStr} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-2">

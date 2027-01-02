@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { BUSINESS_TYPES, fileSize } from "@/lib/onboarding";
 import type { SetupCustomer, SetupFile } from "@/lib/onboarding-data";
 import { partyAddresses } from "@/lib/party";
+import { formatPhone } from "@/lib/validate";
 
 /** A list of label and value pairs. Empty values are left out. */
 export function DetailList({ rows }: { rows: [string, ReactNode][] }) {
@@ -46,7 +47,7 @@ export function CompanyDetails({ customer: c }: { customer: SetupCustomer }) {
           ["GSTIN", c.gstin ?? (c.hasGstin === false ? "No GSTIN" : null)],
           ["PAN", c.pan],
           ["Contact", c.contactName],
-          ["Mobile", c.phone ? `${c.phone}${c.whatsappOptIn ? " (WhatsApp on)" : ""}` : null],
+          ["Mobile", c.phone ? `${formatPhone(c.phone)}${c.whatsappOptIn ? " (WhatsApp on)" : ""}` : null],
           ["Email", c.email],
         ]}
       />

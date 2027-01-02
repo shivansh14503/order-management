@@ -2,14 +2,14 @@
 
 import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
 import { appUrl } from "@/lib/app-url";
 import { requireRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { back, optStr, paise, str } from "@/lib/forms";
+import { FORMS } from "@/lib/form-checks";
+import { back, saving, str, type SaveResult } from "@/lib/forms";
 import { waNumber } from "@/lib/integrations";
+import { MAX_TEXT } from "@/lib/limits";
 import { notifyPartner } from "@/lib/notify";
-import { isPhone } from "@/lib/onboarding";
 import { getSetup, logSetup } from "@/lib/onboarding-data";
 import { hashPassword } from "@/lib/password";
 
@@ -35,7 +35,7 @@ const pick = (list: string[]) => list[randomInt(list.length)];
 const temporaryPassword = () => `${pick(WORDS[0])}-${randomInt(100_000, 1_000_000)}-${pick(WORDS[1])}`;
 
 export type LoginReady = { company: string; name: string; message: string; whatsapp: string | null };
-export type InviteState = { error?: string; values?: Record<string, string>; ready?: LoginReady };
+export type ResendState = { error?: string; ready?: LoginReady };
 
 function loginReady(p: { company: string; name: string; email: string; phone: string | null; password: string }): LoginReady {
   const message = `Hi ${p.name.split(/\s+/)[0]}, your SnoBite partner login is ready. Go to ${appUrl()}/login and log in with ${p.email} and the temporary password ${p.password}. You'll choose your own password, then fill in your company details.`;
@@ -43,50 +43,31 @@ function loginReady(p: { company: string; name: string; email: string; phone: st
   return { company: p.company, name: p.name, message, whatsapp: to ? `https://wa.me/${to}?text=${encodeURIComponent(message)}` : null };
 }
 
-const Invite = z.object({
-  companyName: z.string().min(1, "Enter the company name").max(160),
-  contactName: z.string().min(1, "Enter the contact person's name").max(120),
-  email: z.string().toLowerCase().email("Enter a valid login email"),
-  phone: z.string().max(20).refine((p) => !p || isPhone(p), "Enter a mobile number with at least 10 digits"),
-});
-
-export async function invitePartner(_prev: InviteState, fd: FormData): Promise<InviteState> {
+export async function invitePartner(fd: FormData): Promise<SaveResult | { ok: string; ready: LoginReady }> {
   const me = await requireRole("ADMIN");
-  const values = Object.fromEntries(["companyName", "contactName", "email", "phone", "type", "paymentTermId"].map((k) => [k, str(fd, k)]));
-  const parsed = Invite.safeParse(values);
-  if (!parsed.success) return { values, error: parsed.error.issues[0].message };
-  const { companyName, contactName, email, phone } = parsed.data;
+  const form = FORMS.invite(fd);
+  if ("errors" in form) return form;
+  const { paymentTermId, ...details } = form.data;
+  const { companyName, contactName, email, phone } = details;
   const password = temporaryPassword();
   const passwordHash = await hashPassword(password);
-  const term = values.paymentTermId || (await db.paymentTerm.findFirst({ where: { isDefault: true, active: true } }))?.id;
-  try {
-    await db.$transaction(async (tx) => {
-      const c = await tx.customer.create({
-        data: {
-          companyName,
-          contactName,
-          email,
-          phone: phone || null,
-          type: values.type === "BULK" ? "BULK" : "WHITE_LABEL",
-          paymentTermId: term,
-          origin: "INVITED",
-          onboarding: "INVITED",
-          portalOpen: false,
-        },
+  const term = paymentTermId ?? (await db.paymentTerm.findFirst({ where: { isDefault: true, active: true } }))?.id;
+  return saving(
+    async () => {
+      await db.$transaction(async (tx) => {
+        const c = await tx.customer.create({ data: { ...details, paymentTermId: term, origin: "INVITED", onboarding: "INVITED", portalOpen: false } });
+        await tx.user.create({ data: { email, name: contactName, phone, role: "CUSTOMER", customerId: c.id, passwordHash, mustChangePassword: true } });
+        await logSetup(tx, c.id, `Invited by ${me.name}`);
       });
-      await tx.user.create({ data: { email, name: contactName, phone: phone || null, role: "CUSTOMER", customerId: c.id, passwordHash, mustChangePassword: true } });
-      await logSetup(tx, c.id, `Invited by ${me.name}`);
-    });
-  } catch (e) {
-    if ((e as { code?: string }).code === "P2002") return { values, error: `${email} already has a login` };
-    throw e;
-  }
-  revalidatePath("/admin/customers");
-  return { ready: loginReady({ company: companyName, name: contactName, email, phone: phone || null, password }) };
+      revalidatePath("/admin/customers");
+      return { ok: "", ready: loginReady({ company: companyName, name: contactName, email, phone, password }) };
+    },
+    { errors: { email: "That email already has a login" } },
+  );
 }
 
 /** A new temporary password for a partner who hasn't logged in yet. The old one stops working. */
-export async function resendLogin(_prev: InviteState, fd: FormData): Promise<InviteState> {
+export async function resendLogin(_prev: ResendState, fd: FormData): Promise<ResendState> {
   const me = await requireRole("ADMIN");
   const c = await db.customer.findUnique({ where: { id: str(fd, "id") }, include: { users: { orderBy: { createdAt: "asc" }, take: 1 } } });
   const user = c?.users[0];
@@ -109,44 +90,39 @@ async function readChecks(fd: FormData, id: string) {
     item: i.key,
     title: i.title,
     result: str(fd, `check_${i.key}`) === "FIX" ? ("FIX" as const) : str(fd, `check_${i.key}`) === "GOOD" ? ("GOOD" as const) : null,
-    note: str(fd, `note_${i.key}`).slice(0, 500),
+    note: str(fd, `note_${i.key}`).slice(0, MAX_TEXT.comment),
   }));
   return { setup, checks };
 }
 
-export async function approvePartner(fd: FormData) {
+export async function approvePartner(fd: FormData): Promise<SaveResult> {
   const me = await requireRole("ADMIN", "STAFF");
   const id = str(fd, "id");
   const { checks } = await readChecks(fd, id);
-  if (checks.some((c) => c.result === "FIX")) back(setupPath(id), { error: "Something is marked as needing a fix. Ask for the fix, or mark it as good." });
-  const limitRaw = str(fd, "creditLimit");
-  const creditLimitPaise = limitRaw ? paise(fd, "creditLimit") : null;
-  if (limitRaw && creditLimitPaise == null) back(setupPath(id), { error: "Credit limit must be an amount in rupees" });
+  if (checks.some((c) => c.result === "FIX")) return { error: "Something is marked as needing a fix. Ask for the fix, or mark it as good." };
+  const form = FORMS.approve(fd);
+  if ("errors" in form) return form;
+  const { creditLimit: creditLimitPaise, type, paymentTermId } = form.data;
 
-  const done = await db.$transaction(async (tx) => {
-    // Guarded by the status, so approving twice does it (and tells them) once.
-    const { count } = await tx.customer.updateMany({
-      where: { id, onboarding: { in: ["SENT", "FIX_ASKED"] } },
-      data: {
-        onboarding: "APPROVED",
-        portalOpen: true,
-        approvedAt: new Date(),
-        type: str(fd, "type") === "BULK" ? "BULK" : "WHITE_LABEL",
-        paymentTermId: optStr(fd, "paymentTermId"),
-        creditLimitPaise,
-      },
+  return saving(async () => {
+    const done = await db.$transaction(async (tx) => {
+      // Guarded by the status, so approving twice does it (and tells them) once.
+      const { count } = await tx.customer.updateMany({
+        where: { id, onboarding: { in: ["SENT", "FIX_ASKED"] } },
+        data: { onboarding: "APPROVED", portalOpen: true, approvedAt: new Date(), type, paymentTermId, creditLimitPaise },
+      });
+      if (!count) return false;
+      for (const c of checks) {
+        const data = { result: "GOOD" as const, note: null, fixedAt: null };
+        await tx.onboardingCheck.upsert({ where: { customerId_item: { customerId: id, item: c.item } }, update: data, create: { customerId: id, item: c.item, ...data } });
+      }
+      await logSetup(tx, id, `Approved by ${me.name}`);
+      return true;
     });
-    if (!count) return false;
-    for (const c of checks) {
-      const data = { result: "GOOD" as const, note: null, fixedAt: null };
-      await tx.onboardingCheck.upsert({ where: { customerId_item: { customerId: id, item: c.item } }, update: data, create: { customerId: id, item: c.item, ...data } });
-    }
-    await logSetup(tx, id, `Approved by ${me.name}`);
-    return true;
+    if (done) await notifyPartner("partner.approved", id);
+    refresh(id);
+    back(`/admin/customers/${id}`, { ok: "Approved. They can order now." });
   });
-  if (done) await notifyPartner("partner.approved", id);
-  refresh(id);
-  back(`/admin/customers/${id}`, { ok: "Approved. They can order now." });
 }
 
 export async function askForFix(fd: FormData) {

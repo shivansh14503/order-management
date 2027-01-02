@@ -1,8 +1,8 @@
 import "server-only";
 import type { Prisma } from "@/generated/prisma/client";
+import { cleanText as one } from "@/lib/validate";
 
 type Params = Record<string, string | string[] | undefined>;
-const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : "");
 
 /** Filters of the MRP log, shared by the page and its CSV download. */
 export function mrpLogFilters(sp: Params) {

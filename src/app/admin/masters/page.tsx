@@ -3,18 +3,22 @@ import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
 import { AlertTriangle, Pencil, Plus, Zap } from "lucide-react";
 import { SaveForm } from "@/components/admin/save-form";
+import { GramsCell } from "@/components/masters/grams-cell";
 import { RateEditor } from "@/components/masters/rate-editor";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
-import { Input, Label, Select, todayIST } from "@/components/ui/inputs";
+import { Beside, Input, Label, Select } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
+import { CodeInput } from "@/components/ui/limited-input";
 import { PageHeader } from "@/components/ui/page-header";
 import { TabLinks } from "@/components/ui/tabs";
 import { Table, Td, Th } from "@/components/ui/table";
 import { requirePageRole } from "@/lib/auth";
 import { getCatalog, getCatalogGaps } from "@/lib/catalog";
+import { todayIST } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatPaise } from "@/lib/format";
+import { MAX_TEXT } from "@/lib/limits";
 import { PhotoInput } from "@/components/masters/photo-input";
 import { ProductPhoto } from "@/components/orders/product-photo";
 import { pouchImageSrc, productImageSrc } from "@/lib/product-image";
@@ -194,25 +198,27 @@ async function ProductsTab() {
 
       <LeafCard tone="mint" id="add" className="scroll-mt-6">
         <CardTitle>Add a product</CardTitle>
-        <SaveForm action={saveProduct} className="mt-4 flex flex-wrap items-end gap-3">
+        <SaveForm check="product" action={saveProduct} className="mt-4 flex flex-wrap items-start gap-3">
           <Label text="Name">
-            <Input name="name" required className="w-40" />
+            <Input name="name" maxLength={MAX_TEXT.name} className="w-40" />
           </Label>
           <Label text="Rate per kg (₹)">
-            <Input name="ratePerKg" inputMode="decimal" required className="w-32" />
+            <Input name="ratePerKg" inputMode="decimal" className="w-32" />
           </Label>
           <Label text="Rate starts">
-            <DateInput name="effectiveFrom" defaultValue={todayIST()} required />
+            <DateInput name="effectiveFrom" defaultValue={todayIST()} />
           </Label>
-          <Label text="HSN">
-            <Input name="hsnCode" className="w-28" />
+          <Label text="HSN (optional)">
+            <CodeInput kind="hsn" name="hsnCode" className="w-28" />
           </Label>
           <Label text="GST %">
-            <Input name="gstPct" defaultValue="5" className="w-20" required />
+            <Input name="gstPct" inputMode="decimal" defaultValue="5" className="w-20" />
           </Label>
-          <PhotoInput label="Photo" required className="w-72" />
+          <PhotoInput label="Photo" className="w-72" />
           <input type="hidden" name="active" value="on" />
-          <Button type="submit">Add product</Button>
+          <Beside>
+            <Button type="submit">Add product</Button>
+          </Beside>
         </SaveForm>
         <p className="mt-2 text-sm text-ink/70">Next you choose which pouches it is sold in and how many grams go in each.</p>
       </LeafCard>
@@ -304,9 +310,8 @@ async function ShippingTab() {
   ]);
 
   const ruleForm = (r?: (typeof rules)[number]) => (
-    <form action={saveShippingRule} className="flex flex-wrap items-end gap-2">
+    <SaveForm check="shippingRule" action={saveShippingRule} clear={!r} className="flex flex-wrap items-start gap-2">
       {r ? <input type="hidden" name="id" value={r.id} /> : null}
-      {r ? <input type="hidden" name="sortOrder" value={String(r.sortOrder)} /> : null}
       <Label text="Pouch">
         <Select name="pouchId" defaultValue={r?.pouchId ?? ""}>
           <option value="">Any pouch</option>
@@ -331,17 +336,19 @@ async function ShippingTab() {
         <Input name="minQty" inputMode="numeric" defaultValue={String(r?.minQty ?? 1)} className="w-28" />
       </Label>
       <Label text="Shipping per pouch (₹)">
-        <Input name="rate" inputMode="decimal" defaultValue={r ? String(r.ratePaise / 100) : ""} placeholder="0 = free" className="w-32" required />
+        <Input name="rate" inputMode="decimal" defaultValue={r ? String(r.ratePaise / 100) : ""} placeholder="0 = free" className="w-32" />
       </Label>
-      {r ? (
-        <label className="flex items-center gap-2 pb-2 text-sm">
-          <input type="checkbox" name="active" defaultChecked={r.active} className="size-4 accent-leaf" /> On
-        </label>
-      ) : null}
-      <Button type="submit" size="sm" variant={r ? "outline" : "primary"}>
-        {r ? "Save" : "Add rule"}
-      </Button>
-    </form>
+      <Beside>
+        {r ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="active" defaultChecked={r.active} className="size-4 accent-leaf" /> On
+          </label>
+        ) : null}
+        <Button type="submit" size="sm" variant={r ? "outline" : "primary"}>
+          {r ? "Save" : "Add rule"}
+        </Button>
+      </Beside>
+    </SaveForm>
   );
 
   const zoneName = new Map(zones.map((z) => [z.id, z.name]));
@@ -359,16 +366,16 @@ async function ShippingTab() {
   };
 
   const zoneForm = (z?: (typeof zones)[number]) => (
-    <form action={saveZone} className="flex flex-col gap-3">
+    <SaveForm check="zone" action={saveZone} clear={!z} className="flex flex-col gap-3">
       {z ? <input type="hidden" name="id" value={z.id} /> : null}
       <Label text="Group name" className="max-w-xs">
-        <Input name="name" defaultValue={z?.name} placeholder="North East, Metro cities…" required />
+        <Input name="name" defaultValue={z?.name} maxLength={MAX_TEXT.short} placeholder="North East, Metro cities…" />
       </Label>
       <StatePicker selected={z?.states} />
       <Button type="submit" size="sm" variant={z ? "outline" : "primary"} className="w-fit">
         {z ? "Save group" : "Add group"}
       </Button>
-    </form>
+    </SaveForm>
   );
 
   return (
@@ -406,7 +413,8 @@ async function ShippingTab() {
         </p>
         <div className="mt-4 flex flex-col divide-y divide-ink/5">
           {rules.map((r, i) => (
-            <div key={r.id} className={`flex flex-wrap items-center gap-3 py-3 ${r.active ? "" : "opacity-70"}`} data-testid="shipping-rule">
+            // Keyed by its values, so that the edit form closes once a change is saved.
+            <div key={[r.id, r.pouchId, r.zoneId, r.minQty, r.ratePaise, r.active].join(":")} className={`flex flex-wrap items-center gap-3 py-3 ${r.active ? "" : "opacity-70"}`} data-testid="shipping-rule">
               <MoveButtons kind="rule" id={r.id} first={i === 0} last={i === rules.length - 1} label="rule" />
               <span className="grid size-7 place-items-center rounded-full bg-mint text-xs font-bold" aria-label={`Rule ${i + 1}`}>
                 {i + 1}
@@ -467,7 +475,7 @@ async function FillsTab() {
         Grams of fruit in each pouch, for every fruit at once. Leave a cell empty to not sell that fruit in that pouch. To let partners choose the weight, open the
         fruit under Products.
       </p>
-      <SaveForm action={saveFills} className="mt-4 flex flex-col gap-4">
+      <SaveForm check="fills" action={saveFills} className="mt-4 flex flex-col gap-4">
         <div className="leaf bg-white p-4">
           <Table>
             <thead>
@@ -500,16 +508,7 @@ async function FillsTab() {
                             </Link>
                           </>
                         ) : (
-                          <span className="inline-flex items-center gap-1">
-                            <Input
-                              name={`fill:${prod.id}:${pouch.id}`}
-                              defaultValue={f?.fillGrams.toString() ?? ""}
-                              inputMode="numeric"
-                              aria-label={`${prod.name} grams in ${pouch.code}`}
-                              className="w-20 text-center"
-                            />
-                            g
-                          </span>
+                          <GramsCell name={`fill:${prod.id}:${pouch.id}`} defaultValue={f?.fillGrams.toString()} aria-label={`${prod.name} grams in ${pouch.code}`} />
                         )}
                       </Td>
                     );
@@ -530,10 +529,10 @@ async function FillsTab() {
 async function TermsTab() {
   const terms = await db.paymentTerm.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { customers: true } } } });
   const row = (t?: (typeof terms)[number]) => (
-    <form action={saveTerm} className="flex flex-wrap items-end gap-2">
+    <SaveForm check="term" action={saveTerm} clear={!t} className="flex flex-wrap items-start gap-2">
       {t ? <input type="hidden" name="id" value={t.id} /> : null}
       <Label text="Name">
-        <Input name="name" defaultValue={t?.name} required className="w-72" />
+        <Input name="name" defaultValue={t?.name} maxLength={MAX_TEXT.short} className="w-72" />
       </Label>
       <Label text="Type">
         <Select name="type" defaultValue={t?.type ?? "SPLIT"}>
@@ -543,24 +542,26 @@ async function TermsTab() {
         </Select>
       </Label>
       <Label text="Advance %">
-        <Input name="advancePct" defaultValue={String(t?.advancePct ?? 50)} className="w-20" />
+        <Input name="advancePct" inputMode="numeric" defaultValue={String(t?.advancePct ?? 50)} className="w-20" />
       </Label>
       <Label text="Credit days">
-        <Input name="creditDays" defaultValue={t?.creditDays?.toString() ?? ""} className="w-20" />
+        <Input name="creditDays" inputMode="numeric" defaultValue={t?.creditDays?.toString() ?? ""} className="w-20" />
       </Label>
-      <label className="flex items-center gap-2 pb-2 text-sm">
-        <input type="checkbox" name="isDefault" defaultChecked={t?.isDefault} className="size-4 accent-leaf" /> Default
-      </label>
-      {t ? (
-        <label className="flex items-center gap-2 pb-2 text-sm">
-          <input type="checkbox" name="active" defaultChecked={t.active} className="size-4 accent-leaf" /> Active
+      <Beside>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="isDefault" defaultChecked={t?.isDefault} className="size-4 accent-leaf" /> Default
         </label>
-      ) : null}
-      <Button type="submit" size="sm" variant={t ? "outline" : "primary"}>
-        {t ? "Save" : "Add term"}
-      </Button>
-      {t ? <span className="pb-2 text-xs text-ink/60">{t._count.customers} customers</span> : null}
-    </form>
+        {t ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="active" defaultChecked={t.active} className="size-4 accent-leaf" /> Active
+          </label>
+        ) : null}
+        <Button type="submit" size="sm" variant={t ? "outline" : "primary"}>
+          {t ? "Save" : "Add term"}
+        </Button>
+        {t ? <span className="text-xs text-ink/60">{t._count.customers} customers</span> : null}
+      </Beside>
+    </SaveForm>
   );
   return (
     <LeafCard tone="white">

@@ -30,12 +30,14 @@ export function PouchSizesForm({ productId, pouches, fills }: { productId: strin
     if (wrong) return;
     save(
       () => saveProductFills(productId, Object.fromEntries(list.map((r) => [r.pouch.id, r.row]))),
-      () => {
-        // Show what was saved: steps and a starting weight that were left empty are filled in.
-        const now = Object.fromEntries(list.map((r) => [r.pouch.id, fillForm("fill" in r.result ? r.result.fill : null)]));
-        setSaved(now);
-        setRows(now);
-        setChecked(false);
+      {
+        saved: () => {
+          // Show what was saved: steps and a starting weight that were left empty are filled in.
+          const now = Object.fromEntries(list.map((r) => [r.pouch.id, fillForm("fill" in r.result ? r.result.fill : null)]));
+          setSaved(now);
+          setRows(now);
+          setChecked(false);
+        },
       },
     );
   }

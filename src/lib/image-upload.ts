@@ -1,18 +1,18 @@
 import "server-only";
 import sharp from "sharp";
 import { db } from "@/lib/db";
+import { photoError } from "@/lib/validate";
 
-export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+type Photo = { data: Uint8Array<ArrayBuffer>; mime: string };
 
-type Prepared = { data: Uint8Array<ArrayBuffer>; mime: string } | { error: string };
-
-/** Reads an upload (JPEG, PNG or WebP up to 4 MB) and returns it re-encoded, or an error message. */
-async function prepare(file: File, shape: "square" | "pouch"): Promise<Prepared> {
-  if (file.size > MAX_IMAGE_BYTES) return { error: "The photo must be 4 MB or smaller" };
+/** Reads an upload (JPEG, PNG or WebP up to 4 MB) and returns it re-encoded, ready to store, or an error message. */
+export async function preparePhoto(file: File, shape: "square" | "pouch"): Promise<Photo | { error: string }> {
+  const wrong = photoError(file);
+  if (wrong) return { error: wrong };
   try {
     const input = Buffer.from(await file.arrayBuffer());
     const meta = await sharp(input).metadata();
-    if (!meta.format || !["jpeg", "png", "webp"].includes(meta.format)) return { error: "The photo must be a JPG, PNG or WebP image" };
+    if (!meta.format || !["jpeg", "png", "webp"].includes(meta.format)) return { error: "Use a JPG, PNG or WebP photo" };
     const img = sharp(input).rotate();
     if (shape === "square") {
       // Product photos: 800 × 800 cropped from the centre, so every tile matches.
@@ -28,35 +28,29 @@ async function prepare(file: File, shape: "square" | "pouch"): Promise<Prepared>
   }
 }
 
-/** Stores a product's photo. Returns an error message, or null when saved. */
-export async function saveProductImage(productId: string, file: File): Promise<string | null> {
-  const img = await prepare(file, "square");
-  if ("error" in img) return img.error;
+/** Stores a product's photo. */
+export async function saveProductImage(productId: string, img: Photo) {
   await db.$transaction([
     db.productImage.upsert({ where: { productId }, update: img, create: { productId, ...img } }),
     db.product.update({ where: { id: productId }, data: { imageUpdatedAt: new Date() } }),
   ]);
-  return null;
 }
 
 export type PouchSide = "front" | "back";
 
-/** Stores the photo of one side of a pouch. Returns an error message, or null when saved. */
-export async function savePouchImage(pouchId: string, side: PouchSide, file: File): Promise<string | null> {
-  const img = await prepare(file, "pouch");
-  if ("error" in img) return img.error;
+/** Stores the photo of one side of a pouch. */
+export async function savePouchImage(pouchId: string, side: PouchSide, img: Photo) {
   if (side === "back") {
     await db.$transaction([
       db.pouchBackImage.upsert({ where: { pouchId }, update: img, create: { pouchId, ...img } }),
       db.pouch.update({ where: { id: pouchId }, data: { backImageUpdatedAt: new Date() } }),
     ]);
-    return null;
+    return;
   }
   await db.$transaction([
     db.pouchImage.upsert({ where: { pouchId }, update: img, create: { pouchId, ...img } }),
     db.pouch.update({ where: { id: pouchId }, data: { imageUpdatedAt: new Date() } }),
   ]);
-  return null;
 }
 
 export async function removePouchImage(pouchId: string, side: PouchSide) {

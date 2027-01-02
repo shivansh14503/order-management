@@ -7,6 +7,7 @@ import { UserMenu } from "@/components/admin/user-menu";
 import { Wordmark } from "@/components/brand/wordmark";
 import { requireArea } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { MAX_TEXT } from "@/lib/limits";
 import { failedAlertsThisWeek } from "@/lib/metrics";
 import { adminNav } from "@/lib/nav";
 import { countWaiting } from "@/lib/onboarding-data";
@@ -49,6 +50,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
             <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-ink/50" aria-hidden />
             <input
               name="q"
+              maxLength={MAX_TEXT.medium}
               placeholder="Search orders and partners"
               aria-label="Search orders and partners"
               className="min-h-[42px] w-full rounded-field border border-ink/30 bg-white pl-10 pr-4 text-[15px] outline-none focus:border-ink focus:shadow-focus"

@@ -2,12 +2,19 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { placeBulkOrder } from "@/app/portal/orders/actions";
+import { useSave } from "@/components/admin/save-form";
+import { AcceptTerms } from "@/components/orders/accept-terms";
+import { Textarea } from "@/components/ui/inputs";
+import { FORMS } from "@/lib/form-checks";
+import { wrong } from "@/lib/field-checks";
 import { cn } from "@/lib/cn";
 import { formatCount, formatPaise } from "@/lib/format";
+import { MAX_BULK_KG, MAX_LINES } from "@/lib/limits";
 import { ProductCardBody, productCardClass } from "@/components/orders/product-photo";
-import { checkBulkKg, gstEstimate, lineTotal, orderableQty, orderTotals } from "@/lib/pricing";
+import { checkBulkKg, checkTotal, gstEstimate, lineTotal, orderableQty, orderTotals } from "@/lib/pricing";
+import { typedCount } from "@/lib/validate";
 
 type Product = { id: string; name: string; imageUrl: string | null; gstBps: number; bulkRatePerKgPaise: number };
 type Address = { id: string; label: string; line1: string; city: string; state: string; pincode: string; isDefault: boolean };
@@ -33,8 +40,9 @@ export function BulkOrderForm({
   const [addressId, setAddressId] = useState(addresses.find((a) => a.isDefault)?.id ?? addresses[0]?.id ?? "");
   const [notes, setNotes] = useState("");
   const [accept, setAccept] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  /** Someone pressed Confirm, so what is missing shows from now on. */
+  const [tried, setTried] = useState(false);
+  const { save, error, pending } = useSave();
 
   // With a minimum of 10 kg in steps of 4, the least anyone can order is 12.
   const leastKg = orderableQty(rule.minKg, { qtyStep: rule.stepKg });
@@ -44,11 +52,26 @@ export function BulkOrderForm({
     return { ...l, p, err: checkBulkKg(l.kg, rule), total: lineTotal(p.bulkRatePerKgPaise, Number.isInteger(l.kg) && l.kg > 0 ? l.kg : 0) };
   });
   const totals = orderTotals(priced.map((x) => ({ lineTotalPaise: x.total, gstBps: x.p.gstBps })));
-  const valid = priced.length > 0 && priced.every((x) => !x.err) && addressId && accept;
+  const notesError = wrong(FORMS.orderNotes({ notes })).notes;
+  /** The first thing that stops the order, apart from the terms: those have their own message. */
+  const problem = !priced.length
+    ? "Pick at least one fruit first"
+    : priced.some((x) => x.err)
+      ? "Put the weights marked in red right first"
+      : !addressId
+        ? "Choose a delivery address first"
+        : checkTotal(totals.totalPaise);
 
   function add(id: string) {
-    if (lines.some((l) => l.productId === id)) return;
+    if (lines.length >= MAX_LINES || lines.some((l) => l.productId === id)) return;
     setLines((ls) => [...ls, { productId: id, kg: leastKg }]);
+  }
+
+  function submit() {
+    setTried(true);
+    if (problem || notesError || !accept) return;
+    // When it works, the page moves on to the order by itself.
+    save(() => placeBulkOrder({ lines, addressId, notes, acceptTerms: accept }, testCustomerId));
   }
 
   return (
@@ -57,7 +80,7 @@ export function BulkOrderForm({
         <section className="leaf bg-mint-soft p-6">
           <h2 className="text-[27px] text-leaf">1. Pick your fruits</h2>
           <p className="text-sm text-ink/70">
-            Sold loose by the kilo. Minimum {leastKg} kg per fruit{rule.stepKg > 1 ? `, in steps of ${rule.stepKg} kg` : ""}.
+            Sold loose by the kilo. Minimum {formatCount(leastKg)} kg per fruit{rule.stepKg > 1 ? `, in steps of ${formatCount(rule.stepKg)} kg` : ""}.
           </p>
           {products.length === 0 ? (
             <p className="mt-4">No fruits are open for bulk ordering right now. Please contact SnoBite.</p>
@@ -102,12 +125,16 @@ export function BulkOrderForm({
                       aria-label={`${l.p.name} kilograms`}
                       inputMode="numeric"
                       value={l.kg ? String(l.kg) : ""}
-                      onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, kg: Number(e.target.value.replace(/\D/g, "")) || 0 } : x)))}
-                      className="min-h-[45px] w-28 rounded-field border border-ink px-4 text-center text-lg outline-none focus:shadow-focus"
+                      onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, kg: typedCount(x.kg, e.target.value, MAX_BULK_KG) } : x)))}
+                      aria-invalid={l.err ? true : undefined}
+                      aria-describedby={`kg-note-${l.productId}`}
+                      className={cn("min-h-[45px] w-28 rounded-field border px-4 text-center text-lg outline-none focus:shadow-focus", l.err ? "border-danger" : "border-ink")}
                     />
                     kg
                   </label>
-                  <span className={cn("text-sm", l.err ? "text-danger" : "text-ink/70")}>{l.err ?? formatPaise(l.total)}</span>
+                  <span id={`kg-note-${l.productId}`} className={cn("text-sm", l.err ? "text-danger" : "text-ink/70")}>
+                    {l.err ?? formatPaise(l.total)}
+                  </span>
                   <button type="button" aria-label={`Remove ${l.p.name}`} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))} className="ml-auto grid size-8 place-items-center rounded-full text-ocean hover:bg-mint">
                     <Trash2 className="size-4" />
                   </button>
@@ -142,27 +169,18 @@ export function BulkOrderForm({
           )}
           <label className="flex flex-col gap-1">
             <span className="text-xs uppercase tracking-[1px] text-ink/70">Notes for the team (optional)</span>
-            <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className="rounded-field border border-ink bg-white px-5 py-3 outline-none focus:shadow-focus" />
+            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} error={notesError} />
           </label>
-          <label className="flex items-start gap-3 text-sm">
-            <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} className="mt-1 size-4 accent-leaf" />
-            <span>{orderTerms}</span>
-          </label>
-          {error ? (
+          <AcceptTerms terms={orderTerms} accepted={accept} missing={tried} onChange={setAccept} />
+          {(tried && problem) || error ? (
             <p role="alert" className="rounded-field bg-strawberry/70 px-5 py-3 text-sm">
-              {error}
+              {(tried && problem) || error}
             </p>
           ) : null}
           <button
             type="button"
-            disabled={!valid || pending}
-            onClick={() =>
-              start(async () => {
-                setError(null);
-                const res = await placeBulkOrder({ lines: lines.map(({ productId, kg }) => ({ productId, kg })), addressId, notes, acceptTerms: accept }, testCustomerId);
-                if (res?.error) setError(res.error);
-              })
-            }
+            disabled={pending}
+            onClick={submit}
             className="w-fit rounded-pill border-2 border-leaf bg-leaf px-8 py-3 text-white transition-shadow duration-100 hover:shadow-[0_0_0_1px_var(--color-leaf)] disabled:opacity-50"
           >
             {pending ? "Placing order…" : `Confirm bulk order · ${formatPaise(totals.totalPaise)}`}

@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   checkCompany,
+  checkDocuments,
   checkFssai,
   DEFAULT_PARTNER_SETUP,
   documentsToAsk,
-  gstState,
-  isGstin,
-  isPhone,
   joinAddress,
   lacksFssai,
   partnerHome,
@@ -16,7 +14,6 @@ import {
   type CompanyValues,
   type SetupFacts,
 } from "./onboarding";
-import { INDIAN_STATES } from "./states";
 
 const company: CompanyValues = {
   companyName: "Green Basket Foods",
@@ -26,7 +23,7 @@ const company: CompanyValues = {
   whatsapp: "yes",
   email: "Riya@GreenBasket.example",
   hasGstin: "yes",
-  gstin: "06abcde1234f1z5",
+  gstin: "06abcde1234f1z4",
   pan: "",
   bill_name: "",
   bill_address: "12 MG Road\nSector 14",
@@ -46,13 +43,14 @@ describe("company step", () => {
     const res = checkCompany(company);
     expect(res).toHaveProperty("data");
     if (!("data" in res)) return;
-    expect(res.data).toMatchObject({ gstin: "06ABCDE1234F1Z5", pan: "ABCDE1234F", email: "riya@greenbasket.example", whatsappOptIn: true, shipping: null });
+    expect(res.data).toMatchObject({ gstin: "06ABCDE1234F1Z4", pan: "ABCDE1234F", phone: "9876543210", email: "riya@greenbasket.example", whatsappOptIn: true, shipping: null });
     expect(res.data.billing).toMatchObject({ name: null, line1: "12 MG Road, Sector 14", line2: null, state: "Haryana" });
   });
 
   it("asks for the PAN when there is no GSTIN", () => {
     const res = checkCompany({ ...company, hasGstin: "no", pan: "" });
-    expect(res).toEqual({ errors: { pan: expect.stringContaining("10 characters") } });
+    expect(res).toEqual({ errors: { pan: "Enter your PAN" } });
+    expect(checkCompany({ ...company, hasGstin: "no", pan: "ABCDE123" })).toEqual({ errors: { pan: expect.stringContaining("10 characters") } });
     const ok = checkCompany({ ...company, hasGstin: "no", pan: "abcde1234f" });
     expect(ok).toMatchObject({ data: { hasGstin: false, gstin: null, pan: "ABCDE1234F" } });
   });
@@ -76,23 +74,6 @@ describe("company step", () => {
 });
 
 describe("numbers", () => {
-  it("knows the state behind a GSTIN", () => {
-    expect(gstState("06ABCDE1234F1Z5")).toBe("Haryana");
-    expect(isGstin("06ABCDE1234F1Z5")).toBe(true);
-    expect(isGstin("99ABCDE1234F1Z5")).toBe(false);
-    for (let i = 1; i <= 38; i++) {
-      const s = gstState(String(i).padStart(2, "0"));
-      if (s) expect(INDIAN_STATES).toContain(s);
-    }
-  });
-
-  it("accepts phone numbers however they are spaced", () => {
-    expect(isPhone("98765 43210")).toBe(true);
-    expect(isPhone("+91-98765-43210")).toBe(true);
-    expect(isPhone("98765")).toBe(false);
-    expect(isPhone("call me 9876543210")).toBe(false);
-  });
-
   it("checks the FSSAI number and its date", () => {
     expect(checkFssai({ hasFssai: "yes", number: "1082 6999 0001 23" }, "2026-12-23")).toEqual({
       data: { hasFssai: true, fssaiNumber: "10826999000123", validUntil: null },
@@ -142,7 +123,7 @@ describe("documents", () => {
     phone: "9876543210",
     email: "riya@greenbasket.example",
     hasGstin: true,
-    gstin: "06ABCDE1234F1Z5",
+    gstin: "06ABCDE1234F1Z4",
     pan: "ABCDE1234F",
     hasAddress: true,
     hasFssai: true,
@@ -167,5 +148,18 @@ describe("where a partner belongs", () => {
     expect(partnerHome({ ...p, onboarding: "SENT" })).toBe("/onboarding/status");
     expect(partnerHome({ ...p, onboarding: "FIX_ASKED" })).toBe("/onboarding/status");
     expect(partnerHome({ ...p, onboarding: "SENT", portalOpen: true })).toBe("/portal");
+  });
+});
+
+describe("checkDocuments", () => {
+  const own = (key: string, name: string, help = "") => ({ key, name, help, ask: "required" as const });
+  it("wants a name of its own for each document the team adds", () => {
+    expect(checkDocuments([...DEFAULT_PARTNER_SETUP.documents, own("a", "Cancelled cheque")])).toEqual({});
+    expect(checkDocuments([...DEFAULT_PARTNER_SETUP.documents, own("a", " "), own("b", "pan card"), own("c", "x".repeat(81), "y".repeat(161))])).toEqual({
+      "name:a": "Enter the name of the document",
+      "name:b": "You already ask for this document",
+      "name:c": "Use at most 80 characters. This has 81.",
+      "help:c": "Use at most 160 characters. This has 161.",
+    });
   });
 });

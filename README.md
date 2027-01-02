@@ -87,6 +87,7 @@ Partner documents (GST certificate, PAN card, FSSAI certificate) use the same bu
 
 - Money is stored as integer paise; format with `formatPaise` (Indian grouping).
 - Dates show in India time (`Asia/Kolkata`) whatever the server's zone.
+- Every form has one set of checks in `FORMS` (`src/lib/form-checks.ts`). The page shows their messages under the fields (`SaveForm`, or `useHeldChecks` for a form that keeps its own values) and the server action runs the same checks again: `const form = FORMS.payment(fd); if ("errors" in form) return form;`. What a field may hold is in `src/lib/validate.ts`, and the limits are in `src/lib/limits.ts`.
 - No secrets and no SnoBite brand image files in this repo (it is public). The header uses a text wordmark until the logo is cleared.
 
 ## What's built
@@ -95,6 +96,7 @@ Partner documents (GST certificate, PAN card, FSSAI certificate) use the same bu
 |---|---|
 | Costing rules (tested) | `src/lib/pricing.ts` |
 | Order workflow and payment gates (tested) | `src/lib/workflow.ts` |
+| Checks of every field, the same in the browser and on the server (tested) | `src/lib/form-checks.ts`, `src/lib/field-checks.ts`, `src/lib/validate.ts`, `src/components/admin/save-form.tsx` |
 | Price list per customer at a date | `src/lib/catalog.ts` |
 | Partner order wizard (one fruit at a time, adjustable weight, billing and shipping) | `src/components/orders/order-wizard.tsx`, `src/app/portal/orders/actions.ts` |
 | Special rates by weight and the "order more, save" hint (tested) | `src/lib/volume.ts`, `src/lib/line-price.ts` |

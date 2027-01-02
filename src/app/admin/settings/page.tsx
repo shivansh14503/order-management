@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
-import { createLogin, resetPassword, setLoginActive } from "@/app/admin/customers/actions";
+import { setLoginActive } from "@/app/admin/customers/actions";
+import { SaveForm } from "@/components/admin/save-form";
+import { NewLoginForm, NewPasswordForm } from "@/components/customers/login-forms";
 import { Button } from "@/components/ui/button";
-import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
+import { Input, Label, StateSelect, Textarea } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
+import { CodeInput, PhoneInput } from "@/components/ui/limited-input";
 import { PageHeader } from "@/components/ui/page-header";
 import { requirePageRole } from "@/lib/auth";
 import { formatDay } from "@/lib/dates";
 import { db } from "@/lib/db";
+import { MAX_TEXT } from "@/lib/limits";
 import { getSettings } from "@/lib/settings";
-import { INDIAN_STATES } from "@/lib/states";
 import { ChipsInput } from "@/components/ui/chips-input";
 import { saveCompany } from "./actions";
 
@@ -46,33 +49,28 @@ export default async function SettingsPage() {
           Partner setup
         </Link>
       </nav>
-      <form action={saveCompany} className="flex flex-col gap-6">
+      <SaveForm check="company" action={saveCompany} className="flex flex-col gap-6">
         <LeafCard tone="white" id="company" className="scroll-mt-6">
           <CardTitle>Company &amp; GST</CardTitle>
           <p className="mt-1 text-sm text-ink/70">Printed on Tally vouchers. Your state decides CGST + SGST or IGST.</p>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="mt-4 grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <Label text="Company name">
-              <Input name="companyName" defaultValue={s.companyName} required />
+              <Input name="companyName" defaultValue={s.companyName} maxLength={MAX_TEXT.company} />
             </Label>
             <Label text="GSTIN">
-              <Input name="gstin" defaultValue={s.gstin} />
+              <CodeInput kind="gstin" name="gstin" defaultValue={s.gstin} />
             </Label>
             <Label text="State">
-              <Select name="state" defaultValue={s.state} required>
-                {!INDIAN_STATES.includes(s.state as (typeof INDIAN_STATES)[number]) ? <option value={s.state}>{s.state || "Choose a state"}</option> : null}
-                {INDIAN_STATES.map((st) => (
-                  <option key={st}>{st}</option>
-                ))}
-              </Select>
+              <StateSelect name="state" defaultValue={s.state} />
             </Label>
             <Label text="Address" className="sm:col-span-2 lg:col-span-3">
               <Input name="address" defaultValue={s.address} />
             </Label>
             <Label text="Phone">
-              <Input name="phone" defaultValue={s.phone} />
+              <PhoneInput name="phone" defaultValue={s.phone} />
             </Label>
             <Label text="Email">
-              <Input name="email" defaultValue={s.email} />
+              <Input name="email" type="email" defaultValue={s.email} maxLength={MAX_TEXT.email} />
             </Label>
           </div>
         </LeafCard>
@@ -81,19 +79,19 @@ export default async function SettingsPage() {
           <LeafCard tone="white" id="numbers" className="scroll-mt-6">
             <CardTitle>Order numbers</CardTitle>
             <p className="mt-1 text-sm text-ink/70">The start of every new order number, like {s.orderPrefix}0101.</p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid items-start gap-3 sm:grid-cols-2">
               <Label text="Pouch orders">
-                <Input name="orderPrefix" defaultValue={s.orderPrefix} />
+                <Input name="orderPrefix" defaultValue={s.orderPrefix} maxLength={12} />
               </Label>
               <Label text="Bulk orders">
-                <Input name="bulkPrefix" defaultValue={s.bulkPrefix} />
+                <Input name="bulkPrefix" defaultValue={s.bulkPrefix} maxLength={12} />
               </Label>
             </div>
           </LeafCard>
           <LeafCard tone="white" id="bulk" className="scroll-mt-6">
             <CardTitle>Bulk orders</CardTitle>
             <p className="mt-1 text-sm text-ink/70">How much a bulk buyer can order, in kg.</p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid items-start gap-3 sm:grid-cols-2">
               <Label text="Minimum (kg)">
                 <Input name="bulkMinKg" defaultValue={s.bulkMinKg} inputMode="numeric" />
               </Label>
@@ -107,7 +105,7 @@ export default async function SettingsPage() {
         <LeafCard tone="white" id="payments" className="scroll-mt-6">
           <CardTitle>Payments</CardTitle>
           <p className="mt-1 text-sm text-ink/70">The choices when you record a payment on an order. Type one and press Enter.</p>
-          <div className="mt-4">
+          <div className="mt-4 flex flex-col gap-1">
             <ChipsInput name="paymentMethods" defaultValue={s.paymentMethods} placeholder="Bank transfer" aria-label="Payment methods" />
           </div>
         </LeafCard>
@@ -117,10 +115,10 @@ export default async function SettingsPage() {
           <p className="mt-1 text-sm text-ink/70">Who in your team gets alerts. Switch channels and messages on in Integrations.</p>
           <div className="mt-4 grid gap-3">
             <Label text="Emails">
-              <ChipsInput name="teamAlertEmails" type="email" defaultValue={s.teamAlertEmails} placeholder="orders@snobite.in" aria-label="Team alert emails" />
+              <ChipsInput name="teamAlertEmails" kind="email" defaultValue={s.teamAlertEmails} placeholder="orders@snobite.in" aria-label="Team alert emails" />
             </Label>
             <Label text="WhatsApp numbers">
-              <ChipsInput name="teamAlertWhatsapp" type="tel" defaultValue={s.teamAlertWhatsapp} placeholder="+91" aria-label="Team alert WhatsApp numbers" />
+              <ChipsInput name="teamAlertWhatsapp" kind="phone" defaultValue={s.teamAlertWhatsapp} placeholder="98765 43210" aria-label="Team alert WhatsApp numbers" />
             </Label>
           </div>
         </LeafCard>
@@ -128,7 +126,9 @@ export default async function SettingsPage() {
         <LeafCard tone="white" id="terms" className="scroll-mt-6">
           <CardTitle>Order terms</CardTitle>
           <p className="mt-1 text-sm text-ink/70">Partners tick that they accept these when they place an order.</p>
-          <Textarea name="orderTerms" defaultValue={s.orderTerms} aria-label="Order terms" className="mt-4 w-full" />
+          <div className="mt-4 flex flex-col gap-1">
+            <Textarea name="orderTerms" defaultValue={s.orderTerms} aria-label="Order terms" />
+          </div>
         </LeafCard>
 
         <div className="sticky bottom-4 z-10 flex justify-end">
@@ -136,7 +136,7 @@ export default async function SettingsPage() {
             Save settings
           </Button>
         </div>
-      </form>
+      </SaveForm>
 
       <LeafCard tone="mint" id="team" className="scroll-mt-6">
         <CardTitle>Team logins</CardTitle>
@@ -168,30 +168,13 @@ export default async function SettingsPage() {
                 ) : null}
                 <details>
                   <summary className="cursor-pointer text-sm text-ocean">New password</summary>
-                  <form action={resetPassword} className="mt-2 flex gap-2">
-                    <input type="hidden" name="id" value={u.id} />
-                    <Input name="password" type="text" minLength={10} placeholder="10+ characters" aria-label="New password" required />
-                    <Button type="submit" size="sm">
-                      Set
-                    </Button>
-                  </form>
+                  <NewPasswordForm userId={u.id} />
                 </details>
               </span>
             </li>
           ))}
         </ul>
-        <form action={createLogin} className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          <Input name="name" placeholder="Name" aria-label="Name" required />
-          <Input name="email" type="email" placeholder="Email" aria-label="Email" required />
-          <Input name="password" type="text" minLength={10} placeholder="Password (10+ characters)" aria-label="Password" required />
-          <Select name="role" aria-label="Role" defaultValue="STAFF">
-            <option value="STAFF">Staff</option>
-            <option value="ADMIN">Admin</option>
-          </Select>
-          <Button type="submit" size="sm">
-            Add team member
-          </Button>
-        </form>
+        <NewLoginForm />
       </LeafCard>
     </div>
   );

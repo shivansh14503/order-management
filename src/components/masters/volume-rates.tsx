@@ -3,7 +3,7 @@ import { InPlaceForm } from "@/components/admin/in-place-form";
 import { SaveForm } from "@/components/admin/save-form";
 import { Button } from "@/components/ui/button";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
-import { Input, Label, Select } from "@/components/ui/inputs";
+import { Beside, Input, Label, Select } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { formatGrams, formatPaise } from "@/lib/format";
 import { volumeRatePerKg, type VolumeRate } from "@/lib/volume";
@@ -11,11 +11,11 @@ import { volumeRatePerKg, type VolumeRate } from "@/lib/volume";
 /** A product's special rates by weight: from how many kg on one order the rate per kg drops, and to what. */
 export function VolumeRatesCard({ product, standardPaise, rates }: { product: { id: string; name: string }; standardPaise: number | null; rates: VolumeRate[] }) {
   const form = (r?: VolumeRate) => (
-    <SaveForm action={saveVolumeRate} clear={!r} className="flex flex-wrap items-end gap-3">
+    <SaveForm check="volumeRate" action={saveVolumeRate} clear={!r} className="flex flex-wrap items-start gap-3">
       <input type="hidden" name="productId" value={product.id} />
       {r ? <input type="hidden" name="id" value={r.id} /> : null}
       <Label text="From how many kg">
-        <Input name="kg" inputMode="decimal" defaultValue={r ? String(r.minGrams / 1000) : ""} placeholder="10" className="w-36" required />
+        <Input name="kg" inputMode="decimal" defaultValue={r ? String(r.minGrams / 1000) : ""} placeholder="10" className="w-36" />
       </Label>
       <Label text="Make it cheaper by">
         <Select name="kind" defaultValue={r?.kind ?? "RATE"}>
@@ -25,11 +25,13 @@ export function VolumeRatesCard({ product, standardPaise, rates }: { product: { 
         </Select>
       </Label>
       <Label text="Amount or %">
-        <Input name="value" inputMode="decimal" defaultValue={r ? String(r.value / 100) : ""} className="w-28" required />
+        <Input name="value" inputMode="decimal" defaultValue={r ? String(r.value / 100) : ""} className="w-28" />
       </Label>
-      <Button type="submit" size="sm" variant={r ? "outline" : "primary"}>
-        {r ? "Save" : "Add special rate"}
-      </Button>
+      <Beside>
+        <Button type="submit" size="sm" variant={r ? "outline" : "primary"}>
+          {r ? "Save" : "Add special rate"}
+        </Button>
+      </Beside>
     </SaveForm>
   );
   const how = (r: VolumeRate) =>

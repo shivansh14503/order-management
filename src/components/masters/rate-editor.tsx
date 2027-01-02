@@ -1,10 +1,11 @@
 import { History, X } from "lucide-react";
+import { SaveForm } from "@/components/admin/save-form";
 import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import { Button } from "@/components/ui/button";
 import { DateInput } from "@/components/ui/date-input";
-import { Input, todayIST } from "@/components/ui/inputs";
+import { FieldBox, Input } from "@/components/ui/inputs";
 import { addRate, deleteRate } from "@/app/admin/masters/actions";
-import { formatDay } from "@/lib/dates";
+import { formatDay, todayIST } from "@/lib/dates";
 import { formatPaise } from "@/lib/format";
 import { newestRateFirst, rateAt } from "@/lib/rates";
 
@@ -52,16 +53,19 @@ export function RateEditor({
       ))}
       <details className="group text-sm">
         <summary className="cursor-pointer list-none text-ocean hover:underline">Change rate</summary>
-        <form action={addRate} className="mt-2 flex flex-wrap items-end gap-2">
+        <SaveForm check="rate" action={addRate} clear className="mt-2 flex flex-wrap items-start gap-2">
           <input type="hidden" name="kind" value={kind} />
           <input type="hidden" name="id" value={id} />
-          <input type="hidden" name="tab" value={tab} />
-          <Input name="amount" inputMode="decimal" placeholder="₹" aria-label={`New ${label} rate in rupees`} className="w-24" required />
-          <DateInput name="effectiveFrom" defaultValue={todayIST()} aria-label="Starts on" className="w-40" required />
+          <FieldBox>
+            <Input name="amount" inputMode="decimal" placeholder="₹" aria-label={`New ${label} rate in rupees`} className="w-24" />
+          </FieldBox>
+          <FieldBox>
+            <DateInput name="effectiveFrom" defaultValue={todayIST()} aria-label="Starts on" className="w-40" />
+          </FieldBox>
           <Button type="submit" size="sm">
             Save
           </Button>
-        </form>
+        </SaveForm>
         {sorted.length > 0 ? (
           <div className="mt-2">
             <span className="flex items-center gap-1 text-xs uppercase tracking-[1px] text-ink/60">

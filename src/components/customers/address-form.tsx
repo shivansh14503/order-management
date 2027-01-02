@@ -1,25 +1,41 @@
 import { addAddress } from "@/app/admin/customers/actions";
+import { SaveForm } from "@/components/admin/save-form";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/inputs";
+import { Input, Label, StateSelect } from "@/components/ui/inputs";
+import { CodeInput, PhoneInput } from "@/components/ui/limited-input";
+import { MAX_TEXT } from "@/lib/limits";
 
-export function AddressForm({ customerId, tab }: { customerId?: string; tab?: string }) {
+export function AddressForm({ customerId }: { customerId?: string }) {
   return (
     <details className="mt-4">
       <summary className="cursor-pointer text-ocean">Add an address</summary>
-      <form action={addAddress} className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      <SaveForm check="address" action={addAddress} clear className="mt-3 grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {customerId ? <input type="hidden" name="customerId" value={customerId} /> : null}
-        {tab ? <input type="hidden" name="tab" value={tab} /> : null}
-        <Input name="label" placeholder="Label, e.g. Warehouse" aria-label="Label" />
-        <Input name="line1" placeholder="Street and number" aria-label="Street" required />
-        <Input name="line2" placeholder="Area / landmark" aria-label="Area" />
-        <Input name="city" placeholder="City" aria-label="City" required />
-        <Input name="state" placeholder="State" aria-label="State" required />
-        <Input name="pincode" placeholder="PIN code" aria-label="PIN code" inputMode="numeric" required />
-        <Input name="phone" placeholder="Phone at this address" aria-label="Phone" />
-        <Button type="submit" size="sm" className="w-fit">
+        <Label text="Label (optional)">
+          <Input name="label" maxLength={MAX_TEXT.short} placeholder="Like Warehouse" className="w-full min-w-0" />
+        </Label>
+        <Label text="Street and number">
+          <Input name="line1" maxLength={MAX_TEXT.line} className="w-full min-w-0" />
+        </Label>
+        <Label text="Area or landmark (optional)">
+          <Input name="line2" maxLength={MAX_TEXT.line} className="w-full min-w-0" />
+        </Label>
+        <Label text="City">
+          <Input name="city" maxLength={MAX_TEXT.city} className="w-full min-w-0" />
+        </Label>
+        <Label text="State">
+          <StateSelect name="state" className="w-full min-w-0" />
+        </Label>
+        <Label text="PIN code">
+          <CodeInput kind="pin" name="pincode" className="w-full min-w-0" />
+        </Label>
+        <Label text="Phone (optional)">
+          <PhoneInput name="phone" />
+        </Label>
+        <Button type="submit" size="sm" className="w-fit sm:col-span-2 lg:col-span-3">
           Save address
         </Button>
-      </form>
+      </SaveForm>
     </details>
   );
 }

@@ -4,8 +4,9 @@ import { ConfirmSubmit } from "@/components/ui/confirm-submit";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Input, Label } from "@/components/ui/inputs";
+import { Beside, Input, Label } from "@/components/ui/inputs";
 import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
+import { CodeInput } from "@/components/ui/limited-input";
 import { PageHeader } from "@/components/ui/page-header";
 import { requirePageRole } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -13,6 +14,7 @@ import { PouchSizesForm } from "@/components/masters/pouch-sizes";
 import { VolumeRatesCard } from "@/components/masters/volume-rates";
 import { PhotoInput } from "@/components/masters/photo-input";
 import { ProductPhoto } from "@/components/orders/product-photo";
+import { MAX_TEXT } from "@/lib/limits";
 import { productImageSrc } from "@/lib/product-image";
 import { rateAt } from "@/lib/rates";
 import { displayName, sizeText } from "@/lib/sizes";
@@ -39,26 +41,26 @@ export default async function ProductPage({ params }: PageProps<"/admin/masters/
 
       <LeafCard tone="white">
         <CardTitle>Details</CardTitle>
-        <SaveForm action={saveProduct} className="mt-4 flex flex-col gap-3">
+        <SaveForm check="product" action={saveProduct} className="mt-4 flex flex-col gap-3">
           <input type="hidden" name="id" value={p.id} />
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-start gap-3">
             <Label text="Name">
-              <Input name="name" defaultValue={p.name} className="w-48" required />
+              <Input name="name" defaultValue={p.name} maxLength={MAX_TEXT.name} className="w-48" />
             </Label>
             <Label text="HSN">
-              <Input name="hsnCode" defaultValue={p.hsnCode ?? ""} className="w-28" />
+              <CodeInput kind="hsn" name="hsnCode" defaultValue={p.hsnCode ?? ""} className="w-28" />
             </Label>
             <Label text="GST %">
-              <Input name="gstPct" defaultValue={String(p.gstBps / 100)} className="w-20" required />
+              <Input name="gstPct" inputMode="decimal" defaultValue={String(p.gstBps / 100)} className="w-20" />
             </Label>
-            {/* Order in lists is changed with the arrows on the Products tab. */}
-            <input type="hidden" name="sortOrder" value={String(p.sortOrder)} />
-            <label className="flex items-center gap-2 pb-2 text-sm">
-              <input type="checkbox" name="active" defaultChecked={p.active} className="size-4 accent-leaf" /> Offered to partners
-            </label>
+            <Beside>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="active" defaultChecked={p.active} className="size-4 accent-leaf" /> Offered to partners
+              </label>
+            </Beside>
           </div>
           <Label text="Short description partners see (optional)" className="max-w-xl">
-            <Input name="description" defaultValue={p.description ?? ""} maxLength={120} placeholder="Sweet, crunchy slices" />
+            <Input name="description" defaultValue={p.description ?? ""} maxLength={MAX_TEXT.blurb} placeholder="Sweet, crunchy slices" />
           </Label>
           <div className="flex flex-wrap items-end gap-4">
             <ProductPhoto src={productImageSrc(p)} name={`${p.name} photo`} className="size-28" />
