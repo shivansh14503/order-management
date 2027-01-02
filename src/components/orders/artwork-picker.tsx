@@ -11,8 +11,8 @@ export type PouchShape = {
   heightIn: number;
   zone: { x: number; y: number; w: number; h: number };
   labelCode: string;
-  labelWidthIn: number;
-  labelHeightIn: number;
+  /** "2 × 4 in", or null when it isn't known for an older order. */
+  labelSize: string | null;
   /** Photo of the empty pouch, if the admin uploaded one. */
   imageUrl?: string | null;
   back: { zone: { x: number; y: number; w: number; h: number }; imageUrl: string | null };
@@ -92,14 +92,28 @@ export function ArtworkPicker({
         >
           <Upload className="size-8 text-ocean" aria-hidden />
           <p className="text-[15px]">{value ? value.name : "Drop your label file here"}</p>
-          <button
-            type="button"
-            onClick={() => input.current?.click()}
-            disabled={busy}
-            className="rounded-pill border-2 border-ocean px-5 py-2 text-sm text-ocean hover:bg-ocean hover:text-white disabled:opacity-60"
-          >
-            {busy ? "Uploading…" : value ? "Replace file" : "Choose file"}
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <button
+              type="button"
+              onClick={() => input.current?.click()}
+              disabled={busy}
+              className="rounded-pill border-2 border-ocean px-5 py-2 text-sm text-ocean hover:bg-ocean hover:text-white disabled:opacity-60"
+            >
+              {busy ? "Uploading…" : value ? "Replace file" : "Choose file"}
+            </button>
+            {value && !busy ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  onChange(null, DEFAULT_PLACEMENT);
+                }}
+                className="text-sm text-ocean underline"
+              >
+                Remove
+              </button>
+            ) : null}
+          </div>
           <input
             ref={input}
             type="file"
@@ -130,9 +144,7 @@ export function ArtworkPicker({
         <div className="rounded-field bg-mint-soft p-4 text-sm">
           <p className="font-display">Label spec</p>
           <ul className="mt-1 list-disc pl-5 text-ink/80">
-            <li>
-              Size {pouch.labelWidthIn} × {pouch.labelHeightIn} in ({pouch.labelCode} label)
-            </li>
+            <li>{pouch.labelSize ? `Size ${pouch.labelSize} (${displayName(pouch.labelCode)} label)` : `Size of the ${displayName(pouch.labelCode)} label you ordered`}</li>
             <li>PNG, JPG or PDF, up to 20 MB. 300 DPI or more prints best.</li>
             <li>Keep text 3 mm inside the edges.</li>
           </ul>

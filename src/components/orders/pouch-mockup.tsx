@@ -22,6 +22,7 @@ export function PouchMockup({
   isPdf,
   placement = DEFAULT_PLACEMENT,
   caption,
+  small = false,
   className,
 }: {
   widthIn: number;
@@ -33,6 +34,8 @@ export function PouchMockup({
   isPdf?: boolean;
   placement?: Placement;
   caption?: string;
+  /** A thumbnail in a table: no room for the note about PDFs. */
+  small?: boolean;
   className?: string;
 }) {
   const uid = useId().replace(/:/g, "");
@@ -86,7 +89,7 @@ export function PouchMockup({
       </svg>
       {isPdf ? (
         <span className="flex items-center gap-2 rounded-pill bg-white px-3 py-1 text-xs">
-          <FileText className="size-4 text-ocean" aria-hidden /> PDF artwork: the team checks it on the print proof
+          <FileText className="size-4 text-ocean" aria-hidden /> {small ? "PDF" : "PDF artwork: the team checks it on the print proof"}
         </span>
       ) : null}
       {caption ? <figcaption className="text-center text-sm text-ink/80">{caption}</figcaption> : null}

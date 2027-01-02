@@ -19,6 +19,7 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
   const [{ id }, sp, user] = await Promise.all([params, searchParams, requirePartner()]);
   const order = await getOrderView(id, user.customer.id);
   if (!order) notFound();
+  const cancelled = order.status === "CANCELLED";
 
   return (
     <div className="mx-auto flex max-w-[1200px] flex-col gap-6 px-[15px] py-10 md:px-[50px]">
@@ -45,9 +46,9 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
           <LeafCard key={item.id} tone="white" className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle>{caption}</CardTitle>
-              {latest ? <ArtworkBadge status={latest.status} /> : <span className="rounded-pill bg-pineapple px-3 py-0.5 text-xs">Label needed</span>}
+              {cancelled ? null : latest ? <ArtworkBadge status={latest.status} /> : <span className="rounded-pill bg-pineapple px-3 py-0.5 text-xs">Label needed</span>}
             </div>
-            {latest?.status === "CHANGES_REQUESTED" && lastComment ? (
+            {latest?.status === "CHANGES_REQUESTED" && lastComment && !cancelled ? (
               <p className="rounded-field bg-pineapple px-5 py-3 text-[15px]">
                 <b>Changes requested:</b> {lastComment}
               </p>
@@ -82,7 +83,7 @@ export default async function PortalOrderPage({ params, searchParams }: PageProp
           <p className="mb-3 text-xs text-ink/60">Rates are fixed at the time you ordered.</p>
           <ItemsTable items={order.items} subtotal={order.subtotalPaise} gst={order.gstEstimatePaise} total={order.totalPaise} />
         </LeafCard>
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
           <LeafCard tone="mint">
             <CardTitle>Payment</CardTitle>
             <p className="mt-2 text-sm">{order.termName}</p>

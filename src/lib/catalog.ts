@@ -3,19 +3,9 @@ import { db } from "@/lib/db";
 import { pricePerPiece, snapFillGrams, type FillRule, type PieceBreakdown } from "@/lib/pricing";
 import type { ShippingSetup } from "@/lib/shipping";
 import { pouchBackImageSrc, pouchImageSrc, productImageSrc } from "@/lib/product-image";
+import { rateAt } from "@/lib/rates";
 import { sizeText } from "@/lib/sizes";
 import type { VolumeRate } from "@/lib/volume";
-
-type Dated = { effectiveFrom: Date };
-
-/** The row in effect at `at`: the latest effectiveFrom on or before it. */
-export function rateAt<T extends Dated>(rows: T[], at: Date): T | null {
-  let best: T | null = null;
-  for (const r of rows) {
-    if (r.effectiveFrom <= at && (!best || r.effectiveFrom > best.effectiveFrom)) best = r;
-  }
-  return best;
-}
 
 export type CatalogPouch = {
   id: string;
@@ -27,8 +17,8 @@ export type CatalogPouch = {
   widthIn: number;
   heightIn: number;
   labelCode: string;
-  labelWidthIn: number;
-  labelHeightIn: number;
+  /** "2 × 4 in" */
+  labelSize: string;
   zone: { x: number; y: number; w: number; h: number };
   /** Photo of the empty pouch, if the admin uploaded one. */
   imageUrl: string | null;
@@ -110,8 +100,7 @@ export async function getCatalog(opts: { customerId?: string; at?: Date; include
     widthIn: p.widthIn,
     heightIn: p.heightIn,
     labelCode: p.labelCode,
-    labelWidthIn: p.labelWidthIn,
-    labelHeightIn: p.labelHeightIn,
+    labelSize: sizeText(p.labelWidthIn, p.labelHeightIn, p.labelUnit),
     zone: { x: p.zoneX, y: p.zoneY, w: p.zoneW, h: p.zoneH },
     imageUrl: pouchImageSrc(p),
     back: { zone: { x: p.backZoneX, y: p.backZoneY, w: p.backZoneW, h: p.backZoneH }, imageUrl: pouchBackImageSrc(p) },

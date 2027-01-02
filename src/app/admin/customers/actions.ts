@@ -52,7 +52,7 @@ function customerFields(fd: FormData, path: string) {
 export async function createCustomer(fd: FormData) {
   await requireRole("ADMIN", "STAFF");
   const data = customerFields(fd, "/admin/customers?add=1");
-  const defaultTerm = data.paymentTermId ? null : await db.paymentTerm.findFirst({ where: { isDefault: true } });
+  const defaultTerm = data.paymentTermId ? null : await db.paymentTerm.findFirst({ where: { isDefault: true, active: true } });
   const parties = readParties(fd);
   if ("error" in parties) back("/admin/customers?add=1", { error: parties.error });
   const c = await db.$transaction(async (tx) => {
@@ -69,6 +69,8 @@ export async function updateCustomer(fd: FormData) {
   const id = str(fd, "id");
   const path = customerPath(fd, id);
   await db.customer.update({ where: { id }, data: { ...customerFields(fd, path), active: fd.get("active") === "on" } });
+  // A partner who was asked for an FSSAI number and has none any more is back to "not yet", and so is the hold on production.
+  await db.customer.updateMany({ where: { id, fssaiNumber: null, hasFssai: true, origin: { not: "TEAM" } }, data: { hasFssai: false } });
   revalidate(path);
   back(path, { ok: "Details saved" });
 }

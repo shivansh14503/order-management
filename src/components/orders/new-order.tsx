@@ -15,7 +15,7 @@ export async function NewOrder({ customerId, test = false }: { customerId: strin
       where: { id: customerId },
       include: { addresses: { orderBy: { createdAt: "asc" } }, paymentTerm: true },
     }),
-    db.paymentTerm.findFirst({ where: { isDefault: true } }),
+    db.paymentTerm.findFirst({ where: { isDefault: true, active: true } }),
     getSettings(),
     getPartyDetails(customerId),
     lastMrps(customerId, test),

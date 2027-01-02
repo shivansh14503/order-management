@@ -28,10 +28,11 @@ export async function reviewArtwork(fd: FormData) {
 
   const art = await db.artwork.findUnique({
     where: { id: artworkId },
-    include: { orderItem: { include: { artworks: { orderBy: { version: "desc" }, take: 1 } } } },
+    include: { orderItem: { include: { order: { select: { status: true } }, artworks: { orderBy: { version: "desc" }, take: 1 } } } },
   });
   if (!art) back("/admin/orders", { error: "Artwork not found" });
   const orderId = art.orderItem.orderId;
+  if (art.orderItem.order.status === "CANCELLED") back(path(orderId), { error: "This order was cancelled, so its labels can't be reviewed" });
   if (art.orderItem.artworks[0]?.id !== art.id) back(path(orderId), { error: "Only the latest version can be reviewed" });
   if (art.status !== "PENDING") back(path(orderId), { error: "This version has already been reviewed" });
   if (decision === "CHANGES_REQUESTED" && !comment) back(path(orderId), { error: "Tell the partner what to change" });
@@ -75,7 +76,7 @@ export async function approveAllArtwork(fd: FormData) {
   const user = await requireRole("ADMIN", "STAFF");
   const orderId = str(fd, "orderId");
   const items = await db.orderItem.findMany({
-    where: { orderId },
+    where: { orderId, order: { status: { not: "CANCELLED" } } },
     include: { artworks: { orderBy: { version: "desc" }, take: 1 } },
   });
   const pending = items.flatMap((i) => (i.artworks[0]?.status === "PENDING" ? [{ item: i, art: i.artworks[0] }] : []));
@@ -151,6 +152,7 @@ export async function recordPayment(fd: FormData) {
   const method = str(fd, "method") || "Not stated";
   if (!amount || amount <= 0) back(path(orderId), { error: "Enter the amount received in rupees" });
   if (!receivedAt) back(path(orderId), { error: "Enter the date it was received" });
+  if (!(await db.order.count({ where: { id: orderId, status: { not: "CANCELLED" } } }))) back(path(orderId), { error: "This order was cancelled, so payments can't be added to it" });
   await db.payment.create({
     data: { orderId, amountPaise: amount, method, reference: optStr(fd, "reference"), note: optStr(fd, "note"), receivedAt, recordedById: user.id },
   });

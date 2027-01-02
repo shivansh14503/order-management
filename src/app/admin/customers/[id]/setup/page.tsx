@@ -28,7 +28,7 @@ export default async function CheckPartnerPage({ params }: PageProps<"/admin/cus
     getSetup(id),
     db.onboardingEvent.findMany({ where: { customerId: id }, orderBy: { createdAt: "desc" }, take: 30 }),
     db.user.findMany({ where: { customerId: id }, orderBy: { createdAt: "asc" }, select: { email: true, emailConfirmed: true } }),
-    db.paymentTerm.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    db.paymentTerm.findMany({ where: { OR: [{ active: true }, { customers: { some: { id } } }] }, orderBy: { name: "asc" } }),
   ]);
   if (!setup) notFound();
   const c = setup.customer;
