@@ -2,7 +2,7 @@ import { Beside, Input, Label, Select, Textarea } from "@/components/ui/inputs";
 import { CodeInput, PhoneInput } from "@/components/ui/limited-input";
 import { MAX_TEXT } from "@/lib/limits";
 
-type Term = { id: string; name: string };
+type Term = { id: string; name: string; active: boolean };
 type Values = {
   companyName?: string;
   contactName?: string | null;
@@ -61,6 +61,7 @@ export function CustomerFields({ terms, v = {} }: { terms: Term[]; v?: Values })
           {terms.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
+              {t.active ? "" : " (switched off)"}
             </option>
           ))}
         </Select>

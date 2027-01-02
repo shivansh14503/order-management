@@ -32,10 +32,11 @@ export async function reviewArtwork(fd: FormData): Promise<SaveResult> {
 
   const art = await db.artwork.findUnique({
     where: { id: str(fd, "artworkId") },
-    include: { orderItem: { include: { artworks: { orderBy: { version: "desc" }, take: 1 } } } },
+    include: { orderItem: { include: { order: { select: { status: true } }, artworks: { orderBy: { version: "desc" }, take: 1 } } } },
   });
   if (!art) return { error: "That label isn’t there any more. Reload the page." };
   const orderId = art.orderItem.orderId;
+  if (art.orderItem.order.status === "CANCELLED") return { error: "This order was cancelled, so its labels can't be reviewed" };
   if (art.orderItem.artworks[0]?.id !== art.id) return { error: "The partner has sent a newer version. Reload the page to see it." };
   if (art.status !== "PENDING") return { error: "This version has already been reviewed. Reload the page." };
 
@@ -77,7 +78,7 @@ export async function approveAllArtwork(fd: FormData) {
   const user = await requireRole("ADMIN", "STAFF");
   const orderId = str(fd, "orderId");
   const items = await db.orderItem.findMany({
-    where: { orderId },
+    where: { orderId, order: { status: { not: "CANCELLED" } } },
     include: { artworks: { orderBy: { version: "desc" }, take: 1 } },
   });
   const pending = items.flatMap((i) => (i.artworks[0]?.status === "PENDING" ? [{ item: i, art: i.artworks[0] }] : []));
@@ -156,6 +157,7 @@ export async function recordPayment(fd: FormData): Promise<SaveResult> {
   const orderId = str(fd, "orderId");
   const order = await db.order.findUnique({ where: { id: orderId } });
   if (!order) return { error: "That order isn’t there any more" };
+  if (order.status === "CANCELLED") return { error: "This order was cancelled, so payments can't be added to it" };
   if (receivedAt.getTime() < order.placedAt.getTime() - EARLY_PAYMENT_DAYS * 864e5) {
     return { errors: { receivedAt: `The order was placed on ${formatShortDay(order.placedAt)}, more than 6 months later. Check the year.` } };
   }

@@ -43,7 +43,8 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
     fssaiHold: lacksFssai(order.customer) && setup.noFssai === "hold",
   };
   const next = MANUAL_NEXT[order.status];
-  const pendingCount = order.items.filter((i) => i.artworks[0]?.status === "PENDING").length;
+  const cancelled = order.status === "CANCELLED";
+  const pendingCount = cancelled ? 0 : order.items.filter((i) => i.artworks[0]?.status === "PENDING").length;
   const prodBlock = order.status === "APPROVED" ? productionBlocker(facts) : null;
   const dispBlock = order.status === "PACKED" ? dispatchBlocker(facts) : null;
 
@@ -100,7 +101,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
               <LeafCard key={item.id} tone="white" className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <CardTitle>{caption}</CardTitle>
-                  {latest ? <ArtworkBadge status={latest.status} /> : <span className="rounded-pill bg-pineapple px-3 py-0.5 text-xs">Waiting for the partner&apos;s label</span>}
+                  {cancelled ? null : latest ? <ArtworkBadge status={latest.status} /> : <span className="rounded-pill bg-pineapple px-3 py-0.5 text-xs">Waiting for the partner&apos;s label</span>}
                 </div>
                 <MrpEditor orderItemId={item.id} mrpPaise={item.mrpPaise} canEdit={isArtworkStage(order.status)} />
                 {uploadAsPartner ? (
@@ -110,7 +111,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
                 )}
                 <div className="flex flex-col gap-5">
                   <div className="flex flex-col gap-4">
-                    {latest?.status === "PENDING" ? (
+                    {latest?.status === "PENDING" && !cancelled ? (
                       <SaveForm check="review" action={reviewArtwork} className="flex flex-col gap-3 rounded-field bg-mint-soft p-4">
                         <input type="hidden" name="artworkId" value={latest.id} />
                         <p className="font-display text-lg text-ocean">Review version {latest.version}</p>
@@ -140,7 +141,8 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
             );
           })}
           <LeafCard tone="white">
-            <details>
+            {/* On a bulk order this is the only place that says what was ordered. */}
+            <details open={order.type === "BULK"}>
               <summary className="cursor-pointer list-none">
                 <span className="flex flex-wrap items-baseline justify-between gap-2">
                   <CardTitle>Price details</CardTitle>
@@ -237,7 +239,7 @@ export default async function AdminOrderPage({ params }: PageProps<"/admin/order
                 </li>
               ))}
             </ul>
-            {order.status !== "CANCELLED" ? (
+            {!cancelled ? (
               <PaymentForm orderId={order.id} duePaise={order.money.balance} methods={paymentMethods.length ? paymentMethods : ["Not stated"]} today={todayIST()} />
             ) : null}
           </LeafCard>

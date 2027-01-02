@@ -58,7 +58,7 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
       </section>
 
       <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
           <LeafCard tone="white">
             <CardTitle>Orders by stage</CardTitle>
             <ul className="mt-4 flex flex-wrap gap-3">
@@ -113,7 +113,7 @@ export default async function AdminDashboard({ searchParams }: PageProps<"/admin
             )}
           </LeafCard>
         </div>
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
           <LeafCard tone="white">
             <CardTitle>Needs your action</CardTitle>
             {d.actions.length === 0 && !d.failedAlerts ? (

@@ -165,7 +165,7 @@ async function ProductsTab() {
                     tab="products"
                     unit=" / kg"
                     label={`${p.name} per kg`}
-                    rows={p.rates.map((r) => ({ id: r.id, amount: r.ratePerKgPaise, effectiveFrom: r.effectiveFrom }))}
+                    rows={p.rates.map((r) => ({ id: r.id, amount: r.ratePerKgPaise, effectiveFrom: r.effectiveFrom, createdAt: r.createdAt }))}
                   />
                   <Link href={`/admin/masters/products/${p.id}#special-rates`} className="mt-1 block text-sm text-ocean">
                     {p._count.volumeRates ? `${p._count.volumeRates} special rate${p._count.volumeRates === 1 ? "" : "s"} by weight` : "Add a special rate by weight"}
@@ -178,7 +178,7 @@ async function ProductsTab() {
                     tab="products"
                     unit=" / kg"
                     label={`${p.name} bulk per kg`}
-                    rows={p.bulkRates.map((r) => ({ id: r.id, amount: r.ratePerKgPaise, effectiveFrom: r.effectiveFrom }))}
+                    rows={p.bulkRates.map((r) => ({ id: r.id, amount: r.ratePerKgPaise, effectiveFrom: r.effectiveFrom, createdAt: r.createdAt }))}
                   />
                 </Td>
                 <Td>{p._count.fills ? `${p._count.fills} pouch size${p._count.fills === 1 ? "" : "s"}` : <span className="text-danger">None yet</span>}</Td>
@@ -272,12 +272,12 @@ async function PouchesTab() {
                 </span>
               </Td>
               <Td>
-                <RateEditor kind="pouch" id={p.id} tab="pouches" label={`${p.code} pouch`} rows={p.rates.map((r) => ({ id: r.id, amount: r.ratePaise, effectiveFrom: r.effectiveFrom }))} />
+                <RateEditor kind="pouch" id={p.id} tab="pouches" label={`${p.code} pouch`} rows={p.rates.map((r) => ({ id: r.id, amount: r.ratePaise, effectiveFrom: r.effectiveFrom, createdAt: r.createdAt }))} />
               </Td>
               <Td>
                 {displayName(p.labelCode)}
                 <span className="mb-1 block text-xs text-ink/60">{sizeText(p.labelWidthIn, p.labelHeightIn, p.labelUnit)}</span>
-                <RateEditor kind="label" id={p.id} tab="pouches" label={`${p.code} label`} rows={p.labelRates.map((r) => ({ id: r.id, amount: r.ratePaise, effectiveFrom: r.effectiveFrom }))} />
+                <RateEditor kind="label" id={p.id} tab="pouches" label={`${p.code} label`} rows={p.labelRates.map((r) => ({ id: r.id, amount: r.ratePaise, effectiveFrom: r.effectiveFrom, createdAt: r.createdAt }))} />
               </Td>
               <Td>
                 {p.qtyStep > 1 ? `In steps of ${p.qtyStep.toLocaleString("en-IN")}` : "Any quantity"}
@@ -397,7 +397,7 @@ async function ShippingTab() {
                   <span className="font-display text-lg text-ocean">{displayName(p.code)}</span>
                 </Td>
                 <Td>
-                  <RateEditor kind="shipping" id={p.id} tab="shipping" label={`${p.code} shipping`} rows={p.shippingRates.map((r) => ({ id: r.id, amount: r.ratePaise, effectiveFrom: r.effectiveFrom }))} />
+                  <RateEditor kind="shipping" id={p.id} tab="shipping" label={`${p.code} shipping`} rows={p.shippingRates.map((r) => ({ id: r.id, amount: r.ratePaise, effectiveFrom: r.effectiveFrom, createdAt: r.createdAt }))} />
                 </Td>
               </tr>
             ))}
@@ -574,7 +574,7 @@ async function TermsTab() {
         {terms.map((t) => (
           <div key={t.id} className="flex flex-wrap items-end gap-2 pt-4">
             {row(t)}
-            {t._count.customers === 0 ? <DeleteButton action={deleteTerm} id={t.id} label={`Delete ${t.name}`} /> : null}
+            {t._count.customers === 0 && !t.isDefault ? <DeleteButton action={deleteTerm} id={t.id} label={`Delete ${t.name}`} /> : null}
           </div>
         ))}
         <div id="add" className="scroll-mt-6 pt-4">

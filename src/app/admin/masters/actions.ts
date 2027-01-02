@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { rateAt } from "@/lib/catalog";
 import { db } from "@/lib/db";
 import { FORMS } from "@/lib/form-checks";
 import { formatGrams, formatPaise } from "@/lib/format";
 import { back, saving, str, type SaveResult } from "@/lib/forms";
 import { preparePhoto, removePouchImage, savePouchImage, saveProductImage } from "@/lib/image-upload";
 import { readFill } from "@/lib/pricing";
+import { rateAt } from "@/lib/rates";
 import { volumeRatePerKg } from "@/lib/volume";
 
 const MASTERS = "/admin/masters";
@@ -357,6 +357,11 @@ export async function saveTerm(fd: FormData): Promise<SaveResult> {
   const form = FORMS.term(fd);
   if ("errors" in form) return form;
   const data = { ...form.data, active: form.data.active || !id };
+  // Partners without a term of their own are on the default, so there is always one and it is active.
+  if (data.isDefault && !data.active) return { error: "The default term has to stay active" };
+  if (id && !data.isDefault && (await db.paymentTerm.findUnique({ where: { id } }))?.isDefault) {
+    return { error: `${data.name} is the default term. To change that, tick Default on another term.` };
+  }
   return saving(
     async () => {
       await db.$transaction(async (tx) => {
@@ -376,6 +381,7 @@ export async function deleteTerm(fd: FormData) {
   const id = str(fd, "id");
   const term = await db.paymentTerm.findUnique({ where: { id }, include: { _count: { select: { customers: true } } } });
   if (!term) back(tabPath("terms"), { error: "That term no longer exists" });
+  if (term.isDefault) back(tabPath("terms"), { error: `${term.name} is the default term. Tick Default on another term first.` });
   if (term._count.customers) {
     back(tabPath("terms"), { error: `${term.name} is set on ${term._count.customers} customer${term._count.customers === 1 ? "" : "s"}. Move them to another term first, or untick Active.` });
   }

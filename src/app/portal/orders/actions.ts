@@ -14,6 +14,7 @@ import { logStatus, nextOrderNumber, syncArtworkStatus } from "@/lib/orders";
 import { lacksFssai } from "@/lib/onboarding";
 import { getPartnerSetup } from "@/lib/partner-setup";
 import { checkDelivery } from "@/lib/party";
+import { getPartyDetails } from "@/lib/party-details";
 import { priceLines } from "@/lib/line-price";
 import { logMrp } from "@/lib/mrp";
 import { checkBulkKg, checkFillGrams, checkMrp, checkQuantity, checkTotal, lineTotal, orderTotals, rupeesToPaise } from "@/lib/pricing";
@@ -331,11 +332,12 @@ export async function placeBulkOrder(input: unknown, testCustomerId: string | nu
   const extra = FORMS.orderNotes({ notes: data.notes });
   if ("errors" in extra) return extra;
 
-  const [catalog, customer, address, settings] = await Promise.all([
+  const [catalog, customer, address, settings, party] = await Promise.all([
     getCatalog({ customerId }),
     db.customer.findUniqueOrThrow({ where: { id: customerId }, include: { paymentTerm: true } }),
     db.address.findFirst({ where: { id: data.addressId, customerId } }),
     getSettings(),
+    getPartyDetails(customerId),
   ]);
   if (customer.type !== "BULK") return { error: "Bulk ordering isn't open on your account" };
   const closed = await orderingClosed(customer, isTest);
@@ -371,7 +373,17 @@ export async function placeBulkOrder(input: unknown, testCustomerId: string | nu
         termType: term.type,
         advancePct: term.advancePct,
         creditDays: term.creditDays,
-        shipTo: { label: address.label, line1: address.line1, line2: address.line2, city: address.city, state: address.state, pincode: address.pincode, phone: address.phone },
+        shipTo: {
+          label: address.label,
+          name: address.name || customer.contactName || customer.companyName,
+          line1: address.line1,
+          line2: address.line2,
+          city: address.city,
+          state: address.state,
+          pincode: address.pincode,
+          phone: address.phone || customer.phone,
+        },
+        billTo: party.billTo,
         notes: extra.data.notes,
         ...totals,
         placedById: user.id,

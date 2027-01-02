@@ -78,7 +78,7 @@ export default async function SettingsPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <LeafCard tone="white" id="numbers" className="scroll-mt-6">
             <CardTitle>Order numbers</CardTitle>
-            <p className="mt-1 text-sm text-ink/70">The start of every new order number, like {s.orderPrefix}2612-101.</p>
+            <p className="mt-1 text-sm text-ink/70">The start of every new order number, like {s.orderPrefix}0101.</p>
             <div className="mt-4 grid items-start gap-3 sm:grid-cols-2">
               <Label text="Pouch orders">
                 <Input name="orderPrefix" defaultValue={s.orderPrefix} maxLength={12} />

@@ -28,7 +28,7 @@ export async function createCustomer(fd: FormData): Promise<SaveResult> {
   const { billing, shipping, ...details } = form.data;
   const data = columns(details);
   return saving(async () => {
-    const defaultTerm = data.paymentTermId ? null : await db.paymentTerm.findFirst({ where: { isDefault: true } });
+    const defaultTerm = data.paymentTermId ? null : await db.paymentTerm.findFirst({ where: { isDefault: true, active: true } });
     const c = await db.$transaction(async (tx) => {
       const created = await tx.customer.create({ data: { ...data, paymentTermId: data.paymentTermId ?? defaultTerm?.id } });
       await saveParties(tx, created.id, { billing, shipping });
@@ -46,6 +46,8 @@ export async function updateCustomer(fd: FormData): Promise<SaveResult> {
   if ("errors" in form) return form;
   return saving(async () => {
     await db.customer.update({ where: { id }, data: { ...columns(form.data), active: fd.get("active") === "on" } });
+    // A partner who was asked for an FSSAI number and has none any more is back to "not yet", and so is the hold on production.
+    await db.customer.updateMany({ where: { id, fssaiNumber: null, hasFssai: true, origin: { not: "TEAM" } }, data: { hasFssai: false } });
     revalidate(`/admin/customers/${id}`);
     return { ok: "Details saved" };
   });

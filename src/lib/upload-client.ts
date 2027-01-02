@@ -17,10 +17,29 @@ async function post(url: string, body: BodyInit, json = false) {
   return data;
 }
 
+/** A damaged picture uploads fine and then shows as nothing, so make sure it opens before it's sent. */
+async function checkPicture(file: File) {
+  if (!mimeOf(file).startsWith("image/")) return;
+  const url = URL.createObjectURL(file);
+  try {
+    await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = resolve;
+      img.onerror = reject;
+      img.src = url;
+    });
+  } catch {
+    throw new Error("This picture can't be opened. Save it again as a PNG or JPG and upload that copy.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** Upload straight to the bucket when the server uses one, else through the app. Throws a message to show. */
 export async function uploadFile(file: File): Promise<UploadedFile> {
   const wrong = uploadError(file);
   if (wrong) throw new Error(wrong);
+  await checkPicture(file);
   try {
     return await send(file);
   } catch (e) {

@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { lacksFssai } from "@/lib/onboarding";
+import { outstandingPaise } from "@/lib/orders";
 import { getPartnerSetup } from "@/lib/partner-setup";
 import { advanceDuePaise, productionBlocker, type Status } from "@/lib/workflow";
 
@@ -46,7 +47,7 @@ export async function dashboardData(period: DashboardPeriod = "month") {
       include: { customer: { select: { companyName: true, creditLimitPaise: true, hasFssai: true, fssaiNumber: true } }, payments: { select: { amountPaise: true } }, dispatch: true },
     }),
     db.order.count({ where: { isTest: false, placedAt: { gte: monthStart }, status: { not: "CANCELLED" } } }),
-    db.orderItem.aggregate({ where: { order: { isTest: false, dispatch: { dispatchedAt: { gte: monthStart } } } }, _sum: { quantity: true } }),
+    db.orderItem.aggregate({ where: { unit: "pcs", order: { isTest: false, dispatch: { dispatchedAt: { gte: monthStart } } } }, _sum: { quantity: true } }),
     db.order.groupBy({ by: ["status"], where: { isTest: false }, _count: true }),
     db.order.findMany({
       where: { isTest: false },
@@ -63,6 +64,10 @@ export async function dashboardData(period: DashboardPeriod = "month") {
       take: 5,
     }),
   ]);
+
+  // What a customer owes on their other orders counts towards their credit limit.
+  const onCredit = open.filter((o) => o.status === "APPROVED" && o.termType === "CREDIT" && o.customer.creditLimitPaise != null);
+  const otherOutstanding = new Map(await Promise.all(onCredit.map(async (o) => [o.id, await outstandingPaise(o.customerId, o.id)] as const)));
 
   let duePaise = 0;
   const dueAccounts = new Set<string>();
@@ -91,6 +96,7 @@ export async function dashboardData(period: DashboardPeriod = "month") {
         totalPaise: o.totalPaise,
         paidPaise: paid,
         creditLimitPaise: o.customer.creditLimitPaise,
+        otherOutstandingPaise: otherOutstanding.get(o.id),
         fssaiHold: lacksFssai(o.customer) && setup.noFssai === "hold",
       });
       actions.push({ ...base, kind: block ? "payment" : "start", text: block ?? "Ready for production" });

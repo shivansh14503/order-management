@@ -18,7 +18,7 @@ const CheckContext = createContext<{ marks: Record<string, Mark>; set: (item: st
 export function CheckForm({ id, start, terms, defaults, approved, left, right }: {
   id: string;
   start: Record<string, Mark>;
-  terms: { id: string; name: string }[];
+  terms: { id: string; name: string; active: boolean }[];
   defaults: { type: string; paymentTermId: string; creditLimit: string };
   /** Ordering already opened by itself; approving only closes the check. */
   approved: boolean;
@@ -76,6 +76,7 @@ export function CheckForm({ id, start, terms, defaults, approved, left, right }:
                         {terms.map((t) => (
                           <option key={t.id} value={t.id}>
                             {t.name}
+                            {t.active ? "" : " (switched off)"}
                           </option>
                         ))}
                       </Select>

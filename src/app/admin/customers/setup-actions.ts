@@ -51,7 +51,7 @@ export async function invitePartner(fd: FormData): Promise<SaveResult | { ok: st
   const { companyName, contactName, email, phone } = details;
   const password = temporaryPassword();
   const passwordHash = await hashPassword(password);
-  const term = paymentTermId ?? (await db.paymentTerm.findFirst({ where: { isDefault: true } }))?.id;
+  const term = paymentTermId ?? (await db.paymentTerm.findFirst({ where: { isDefault: true, active: true } }))?.id;
   return saving(
     async () => {
       await db.$transaction(async (tx) => {

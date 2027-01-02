@@ -22,6 +22,7 @@ import { formatDay, formatShortDay, todayIST } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { formatPaise, formatRupees } from "@/lib/format";
 import { partyAddresses } from "@/lib/party";
+import { rateAt } from "@/lib/rates";
 import { formatPhone } from "@/lib/validate";
 import {
   addSpecialRate,
@@ -52,13 +53,13 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
       include: {
         addresses: { orderBy: { createdAt: "asc" } },
         users: { orderBy: { createdAt: "asc" } },
-        specialRates: { include: { product: true }, orderBy: { effectiveFrom: "desc" } },
+        specialRates: { include: { product: true }, orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }] },
         orders: { where: { isTest: false }, orderBy: { placedAt: "desc" }, include: { payments: { select: { amountPaise: true } } } },
         paymentTerm: true,
         documents: { orderBy: { createdAt: "asc" } },
       },
     }),
-    db.paymentTerm.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    db.paymentTerm.findMany({ where: { OR: [{ active: true }, { customers: { some: { id } } }] }, orderBy: { name: "asc" } }),
     db.product.findMany({ orderBy: { name: "asc" } }),
   ]);
   if (!c) notFound();
@@ -73,6 +74,9 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
   const { billing, shipping } = partyAddresses(c.addresses);
   // The key redraws the form with the saved values after a save.
   const parties = { billing, shipping, same: billing?.id === shipping?.id, key: JSON.stringify([billing, shipping]) };
+  // Of a product's rates in date, the one that started last is used.
+  const inDate = c.specialRates.filter((r) => !r.effectiveTo || r.effectiveTo > now);
+  const liveRates = new Set(products.map((p) => rateAt(inDate.filter((r) => r.productId === p.id), now)?.id));
   const otherAddresses = c.addresses.filter((a) => a.id !== billing?.id && a.id !== shipping?.id);
   const tabField = <input type="hidden" name="tab" value={tab} />;
 
@@ -328,9 +332,8 @@ export default async function CustomerPage({ params, searchParams }: PageProps<"
             </thead>
             <tbody>
               {c.specialRates.map((r) => {
-                const live = r.effectiveFrom <= now && (!r.effectiveTo || r.effectiveTo > now);
                 return (
-                  <tr key={r.id} className={live ? "" : "text-ink/50"}>
+                  <tr key={r.id} className={liveRates.has(r.id) ? "" : "text-ink/50"}>
                     <Td>{r.product.name}</Td>
                     <Td>{formatPaise(r.ratePerKgPaise)}</Td>
                     <Td>{formatDay(r.effectiveFrom)}</Td>

@@ -19,7 +19,7 @@ export function LeafCard({
   className,
   ...props
 }: ComponentProps<"div"> & { tone?: Tone }) {
-  return <div className={cn("leaf p-6", tones[tone], className)} {...props} />;
+  return <div className={cn("leaf min-w-0 p-6", tones[tone], className)} {...props} />;
 }
 
 export function CardTitle({ className, ...props }: ComponentProps<"h3">) {

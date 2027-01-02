@@ -60,7 +60,7 @@ export function Textarea({ className, error: given, ...props }: ComponentProps<"
 
 export function Label({ text, children, className }: { text: string; children: ReactNode; className?: string }) {
   return (
-    <label className={cn("flex flex-col gap-1", className)}>
+    <label className={cn("flex min-w-0 flex-col gap-1", className)}>
       <span className="px-1 text-[13px] tracking-[0.4px] text-ink">{text}</span>
       {children}
     </label>

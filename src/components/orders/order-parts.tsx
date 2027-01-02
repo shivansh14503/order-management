@@ -4,6 +4,7 @@ import { Table, Td, Th } from "@/components/ui/table";
 import { cn } from "@/lib/cn";
 import { formatDay } from "@/lib/dates";
 import { formatCount, formatGrams, formatPaise } from "@/lib/format";
+import { displayName } from "@/lib/sizes";
 import { formatPhone } from "@/lib/validate";
 import { STATUS_LABEL, type Status } from "@/lib/workflow";
 
@@ -206,7 +207,7 @@ export function LatestArtwork({
   caption,
 }: {
   art: ArtworkRow | undefined;
-  pouch: { widthIn: number; heightIn: number; zone: { x: number; y: number; w: number; h: number }; imageUrl?: string | null; back: { zone: { x: number; y: number; w: number; h: number }; imageUrl: string | null } };
+  pouch: { widthIn: number; heightIn: number; labelCode: string; zone: { x: number; y: number; w: number; h: number }; imageUrl?: string | null; back: { zone: { x: number; y: number; w: number; h: number }; imageUrl: string | null } };
   back: BackDetails;
   caption: string;
 }) {
@@ -220,7 +221,7 @@ export function LatestArtwork({
         imageUrl={art ? `/api/files/${art.fileKey}` : null}
         isPdf={art?.mimeType === "application/pdf"}
         placement={art ? { x: art.placeX, y: art.placeY, scale: art.scale } : undefined}
-        caption={`Front · ${caption}`}
+        caption={`Front (${displayName(pouch.labelCode)} label) · ${caption}`}
       />
       <PouchBackMockup widthIn={pouch.widthIn} heightIn={pouch.heightIn} back={pouch.back} details={back} caption="Back" />
     </div>

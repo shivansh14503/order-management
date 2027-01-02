@@ -7,8 +7,9 @@ import { FieldBox, Input } from "@/components/ui/inputs";
 import { addRate, deleteRate } from "@/app/admin/masters/actions";
 import { formatDay, todayIST } from "@/lib/dates";
 import { formatPaise } from "@/lib/format";
+import { newestRateFirst, rateAt } from "@/lib/rates";
 
-type RateRow = { id: string; amount: number; effectiveFrom: Date };
+type RateRow = { id: string; amount: number; effectiveFrom: Date; createdAt: Date };
 
 /**
  * Shows the rate in effect now, any scheduled one, the history, and a small
@@ -31,8 +32,8 @@ export function RateEditor({
   label: string;
 }) {
   const now = new Date();
-  const sorted = [...rows].sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime());
-  const current = sorted.find((r) => r.effectiveFrom <= now);
+  const sorted = [...rows].sort(newestRateFirst);
+  const current = rateAt(rows, now);
   const upcoming = sorted.filter((r) => r.effectiveFrom > now);
 
   return (

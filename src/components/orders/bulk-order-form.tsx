@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import { formatCount, formatPaise } from "@/lib/format";
 import { MAX_BULK_KG, MAX_LINES } from "@/lib/limits";
 import { ProductCardBody, productCardClass } from "@/components/orders/product-photo";
-import { checkBulkKg, checkTotal, gstEstimate, lineTotal, orderTotals } from "@/lib/pricing";
+import { checkBulkKg, checkTotal, gstEstimate, lineTotal, orderableQty, orderTotals } from "@/lib/pricing";
 import { typedCount } from "@/lib/validate";
 
 type Product = { id: string; name: string; imageUrl: string | null; gstBps: number; bulkRatePerKgPaise: number };
@@ -44,6 +44,8 @@ export function BulkOrderForm({
   const [tried, setTried] = useState(false);
   const { save, error, pending } = useSave();
 
+  // With a minimum of 10 kg in steps of 4, the least anyone can order is 12.
+  const leastKg = orderableQty(rule.minKg, { qtyStep: rule.stepKg });
   const product = (id: string) => products.find((p) => p.id === id)!;
   const priced = lines.map((l) => {
     const p = product(l.productId);
@@ -62,7 +64,7 @@ export function BulkOrderForm({
 
   function add(id: string) {
     if (lines.length >= MAX_LINES || lines.some((l) => l.productId === id)) return;
-    setLines((ls) => [...ls, { productId: id, kg: rule.minKg }]);
+    setLines((ls) => [...ls, { productId: id, kg: leastKg }]);
   }
 
   function submit() {
@@ -78,7 +80,7 @@ export function BulkOrderForm({
         <section className="leaf bg-mint-soft p-6">
           <h2 className="text-[27px] text-leaf">1. Pick your fruits</h2>
           <p className="text-sm text-ink/70">
-            Sold loose by the kilo. Minimum {formatCount(rule.minKg)} kg per fruit{rule.stepKg > 1 ? `, in steps of ${formatCount(rule.stepKg)} kg` : ""}.
+            Sold loose by the kilo. Minimum {formatCount(leastKg)} kg per fruit{rule.stepKg > 1 ? `, in steps of ${formatCount(rule.stepKg)} kg` : ""}.
           </p>
           {products.length === 0 ? (
             <p className="mt-4">No fruits are open for bulk ordering right now. Please contact SnoBite.</p>

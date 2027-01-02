@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Textarea } from "@/components/ui/inputs";
 
 const SAMPLE: Record<string, string> = {
-  order_number: "SB-WL-2612-101",
+  order_number: "SB-WL-0101",
   company: "Demo Partner Foods",
   total: "₹60,638",
   status: "In production",
