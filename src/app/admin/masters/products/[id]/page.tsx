@@ -9,12 +9,12 @@ import { CardTitle, LeafCard } from "@/components/ui/leaf-card";
 import { PageHeader } from "@/components/ui/page-header";
 import { requirePageRole } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { rateAt } from "@/lib/catalog";
 import { PouchSizesForm } from "@/components/masters/pouch-sizes";
 import { VolumeRatesCard } from "@/components/masters/volume-rates";
 import { PhotoInput } from "@/components/masters/photo-input";
 import { ProductPhoto } from "@/components/orders/product-photo";
 import { productImageSrc } from "@/lib/product-image";
+import { rateAt } from "@/lib/rates";
 import { displayName, sizeText } from "@/lib/sizes";
 import { deleteProduct, saveProduct } from "../../actions";
 

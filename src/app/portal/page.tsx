@@ -204,7 +204,7 @@ export default async function PortalHome({ searchParams }: PageProps<"/portal">)
                   {shown.map((o) => {
                     const paid = o.payments.reduce((s, p) => s + p.amountPaise, 0);
                     const payState =
-                      paid >= o.totalPaise ? "Paid" : paid > 0 ? `Paid ${Math.floor((paid / o.totalPaise) * 100)}%` : o.termType === "CREDIT" ? "On credit" : "Advance due";
+                      paid >= o.totalPaise ? "Paid" : paid > 0 ? `Paid ${Math.floor((paid / o.totalPaise) * 100)}%` : o.status === "CANCELLED" ? "–" : o.termType === "CREDIT" ? "On credit" : "Advance due";
                     return (
                       <tr key={o.id}>
                         <Td>

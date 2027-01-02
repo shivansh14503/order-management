@@ -3,12 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { rateAt } from "@/lib/catalog";
 import { db } from "@/lib/db";
 import { formatGrams, formatPaise } from "@/lib/format";
 import { back, dateIST, int, optStr, paise, str, type SaveResult } from "@/lib/forms";
 import { removePouchImage, savePouchImage, saveProductImage } from "@/lib/image-upload";
 import { kgToGrams, readFill } from "@/lib/pricing";
+import { rateAt } from "@/lib/rates";
 import { defaultSizeName, toInches, type SizeUnit } from "@/lib/sizes";
 import { INDIAN_STATES } from "@/lib/states";
 import { volumeRatePerKg } from "@/lib/volume";
@@ -452,14 +452,13 @@ export async function saveTerm(fd: FormData) {
   const creditDays = type === "CREDIT" ? int(fd, "creditDays") : null;
   if (type === "CREDIT" && !creditDays) back(tabPath("terms"), { error: "Credit terms need a number of days" });
   const isDefault = fd.get("isDefault") === "on";
-  const data = {
-    name,
-    type: type as "ADVANCE" | "SPLIT" | "CREDIT",
-    advancePct,
-    creditDays,
-    isDefault,
-    active: fd.get("active") === "on" || !id,
-  };
+  const active = fd.get("active") === "on" || !id;
+  // Partners without a term of their own are on the default, so there is always one and it is active.
+  if (isDefault && !active) back(tabPath("terms"), { error: "The default term has to stay active" });
+  if (id && !isDefault && (await db.paymentTerm.findUnique({ where: { id } }))?.isDefault) {
+    back(tabPath("terms"), { error: `${name} is the default term. To change that, tick Default on another term.` });
+  }
+  const data = { name, type: type as "ADVANCE" | "SPLIT" | "CREDIT", advancePct, creditDays, isDefault, active };
   try {
     await db.$transaction(async (tx) => {
       if (isDefault) await tx.paymentTerm.updateMany({ data: { isDefault: false } });
@@ -478,6 +477,7 @@ export async function deleteTerm(fd: FormData) {
   const id = str(fd, "id");
   const term = await db.paymentTerm.findUnique({ where: { id }, include: { _count: { select: { customers: true } } } });
   if (!term) back(tabPath("terms"), { error: "That term no longer exists" });
+  if (term.isDefault) back(tabPath("terms"), { error: `${term.name} is the default term. Tick Default on another term first.` });
   if (term._count.customers) {
     back(tabPath("terms"), { error: `${term.name} is set on ${term._count.customers} customer${term._count.customers === 1 ? "" : "s"}. Move them to another term first, or untick Active.` });
   }

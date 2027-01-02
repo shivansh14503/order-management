@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { pouchBackImageSrc, pouchImageSrc, productImageSrc } from "@/lib/product-image";
+import { sizeText } from "@/lib/sizes";
 import { advanceDuePaise, type Status } from "@/lib/workflow";
 
 /** Everything the order detail pages show. `customerId` scopes it to one partner, who never sees test orders. */
@@ -41,13 +42,14 @@ export async function getOrderView(id: string, customerId?: string) {
           imageUrl: p ? pouchBackImageSrc(p) : null,
         },
         labelCode: item.labelCode ?? "",
-        labelWidthIn: p?.labelWidthIn ?? 2,
-        labelHeightIn: p?.labelHeightIn ?? 4,
+        // The order keeps only the label's name. If the pouch has another label by now, its size isn't this order's.
+        labelSize: p && p.labelCode === item.labelCode ? sizeText(p.labelWidthIn, p.labelHeightIn, p.labelUnit) : null,
       },
     };
   });
 
   const paid = order.payments.reduce((s, p) => s + p.amountPaise, 0);
+  const owes = (paise: number) => (order.status === "CANCELLED" ? 0 : Math.max(0, paise - paid));
   const advanceDue = advanceDuePaise({ termType: order.termType, advancePct: order.advancePct, totalPaise: order.totalPaise });
   return {
     ...order,
@@ -56,8 +58,8 @@ export async function getOrderView(id: string, customerId?: string) {
     money: {
       paid,
       advanceDue,
-      advanceOutstanding: Math.max(0, advanceDue - paid),
-      balance: Math.max(0, order.totalPaise - paid),
+      advanceOutstanding: owes(advanceDue),
+      balance: owes(order.totalPaise),
     },
   };
 }

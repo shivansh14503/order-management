@@ -195,7 +195,7 @@ export function OrderWizard({
       </ol>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="flex flex-col gap-6">
+        <div className="flex min-w-0 flex-col gap-6">
           {step === "fruit" ? (
             <section className="leaf bg-mint-soft p-6">
               <h2 className="text-[27px] text-leaf">{lines.length ? `Pick fruit ${lines.length + 1}` : "1. Pick your fruit"}</h2>
@@ -573,6 +573,7 @@ export function OrderWizard({
                               imageUrl={l.artwork ? `/api/files/${l.artwork.key}` : null}
                               isPdf={l.artwork?.mime === "application/pdf"}
                               placement={l.placement}
+                              small
                               className="w-20 p-1.5!"
                             />
                             <PouchBackMockup
@@ -672,8 +673,8 @@ export function OrderWizard({
           {draft && draftPrice && draftPouch && (step === "pouch" || step === "label") ? (
             <div className="mt-3 border-b border-ink/10 pb-4 text-[15px]" aria-live="polite">
               <Row label={`${product(draft.productId).name} ${draft.fillGrams} g × ${formatPaise(draftPrice.ratePerKgPaise)}/kg`} value={formatPaise(draftPrice.fruitPaise)} />
-              <Row label={`Pouch ${draftPouch.code}`} value={formatPaise(draftPrice.pouchRatePaise)} />
-              <Row label={`Your label ${draftPouch.labelCode}`} value={formatPaise(draftPrice.labelRatePaise)} />
+              <Row label={`Pouch ${displayName(draftPouch.code)}`} value={formatPaise(draftPrice.pouchRatePaise)} />
+              <Row label={`Your label ${displayName(draftPouch.labelCode)}`} value={formatPaise(draftPrice.labelRatePaise)} />
               <Row
                 label={shipping.state.trim() ? `Shipping to ${shipping.state.trim()}` : "Shipping"}
                 value={draftPrice.shippingRatePaise === 0 ? "Free" : formatPaise(draftPrice.shippingRatePaise)}
@@ -700,7 +701,7 @@ export function OrderWizard({
                 {priced.map((l, i) => (
                   <li key={i} className="flex items-start justify-between gap-2">
                     <span>
-                      {product(l.productId).name} {pouch(l.pouchId).code} · {l.fillGrams} g × {formatCount(l.quantity)}
+                      {product(l.productId).name} {displayName(pouch(l.pouchId).code)} · {l.fillGrams} g × {formatCount(l.quantity)}
                       <span className="block text-xs text-ink/60">{formatPaise(l.price.unitPricePaise)} each</span>
                     </span>
                     <span>{formatPaise(l.total)}</span>

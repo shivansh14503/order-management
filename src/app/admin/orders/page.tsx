@@ -138,7 +138,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
                             <span>
                               {formatRupees(o.totalPaise)} · {formatShortDay(o.placedAt)}
                             </span>
-                            <span className={due ? undefined : "text-ink/50"}>{due ? `${formatRupees(due)} due` : "Paid"}</span>
+                            <span className={due ? undefined : "text-ink/50"}>{due ? `${formatRupees(due)} due` : o.status === "CANCELLED" ? "–" : "Paid"}</span>
                           </span>
                         </li>
                       );
@@ -173,7 +173,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
                               </Td>
                               <Td className="group-data-[hide-items]/cols:hidden text-sm">{itemsSummary(o.items)}</Td>
                               <Td className="group-data-[hide-value]/cols:hidden whitespace-nowrap text-right">{formatRupees(o.totalPaise)}</Td>
-                              <Td className={cn("group-data-[hide-due]/cols:hidden whitespace-nowrap text-right", !due && "text-ink/50")}>{due ? formatRupees(due) : "Paid"}</Td>
+                              <Td className={cn("group-data-[hide-due]/cols:hidden whitespace-nowrap text-right", !due && "text-ink/50")}>{due ? formatRupees(due) : o.status === "CANCELLED" ? "–" : "Paid"}</Td>
                               <Td className="group-data-[hide-placed]/cols:hidden whitespace-nowrap">{formatShortDay(o.placedAt)}</Td>
                               <Td>
                                 <StatusPill status={o.status as Status} />

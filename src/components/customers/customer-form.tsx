@@ -1,6 +1,6 @@
 import { Input, Label, Select, Textarea } from "@/components/ui/inputs";
 
-type Term = { id: string; name: string };
+type Term = { id: string; name: string; active: boolean };
 type Values = {
   companyName?: string;
   contactName?: string | null;
@@ -57,6 +57,7 @@ export function CustomerFields({ terms, v = {} }: { terms: Term[]; v?: Values })
           {terms.map((t) => (
             <option key={t.id} value={t.id}>
               {t.name}
+              {t.active ? "" : " (switched off)"}
             </option>
           ))}
         </Select>

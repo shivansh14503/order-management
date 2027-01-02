@@ -6,6 +6,7 @@ import { formatPaise } from "@/lib/format";
 import { sendEmail, sendWhatsapp } from "@/lib/integrations";
 import type { OrderEvent, PartnerEvent } from "@/lib/notify-events";
 import { getSettings, type CompanySettings } from "@/lib/settings";
+import { STATUS_LABEL } from "@/lib/workflow";
 
 export function render(template: string, vars: Record<string, string>): string {
   return template.replace(/\{\{\s*([a-z_]+)\s*\}\}/g, (_, k: string) => vars[k] ?? "");
@@ -63,7 +64,7 @@ export async function notifyOrder(event: OrderEvent, orderId: string, extra: Rec
       order_number: order.number,
       company: order.customer.companyName,
       total: formatPaise(order.totalPaise),
-      status: order.status,
+      status: STATUS_LABEL[order.status],
       courier: order.dispatch?.courier ?? "",
       awb: order.dispatch?.awb ?? "",
       tracking_link: order.dispatch?.trackingUrl ?? "",

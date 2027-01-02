@@ -7,7 +7,7 @@ import { placeBulkOrder } from "@/app/portal/orders/actions";
 import { cn } from "@/lib/cn";
 import { formatCount, formatPaise } from "@/lib/format";
 import { ProductCardBody, productCardClass } from "@/components/orders/product-photo";
-import { checkBulkKg, gstEstimate, lineTotal, orderTotals } from "@/lib/pricing";
+import { checkBulkKg, gstEstimate, lineTotal, orderableQty, orderTotals } from "@/lib/pricing";
 
 type Product = { id: string; name: string; imageUrl: string | null; gstBps: number; bulkRatePerKgPaise: number };
 type Address = { id: string; label: string; line1: string; city: string; state: string; pincode: string; isDefault: boolean };
@@ -36,6 +36,8 @@ export function BulkOrderForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
+  // With a minimum of 10 kg in steps of 4, the least anyone can order is 12.
+  const leastKg = orderableQty(rule.minKg, { qtyStep: rule.stepKg });
   const product = (id: string) => products.find((p) => p.id === id)!;
   const priced = lines.map((l) => {
     const p = product(l.productId);
@@ -46,7 +48,7 @@ export function BulkOrderForm({
 
   function add(id: string) {
     if (lines.some((l) => l.productId === id)) return;
-    setLines((ls) => [...ls, { productId: id, kg: rule.minKg }]);
+    setLines((ls) => [...ls, { productId: id, kg: leastKg }]);
   }
 
   return (
@@ -55,7 +57,7 @@ export function BulkOrderForm({
         <section className="leaf bg-mint-soft p-6">
           <h2 className="text-[27px] text-leaf">1. Pick your fruits</h2>
           <p className="text-sm text-ink/70">
-            Sold loose by the kilo. Minimum {rule.minKg} kg per fruit{rule.stepKg > 1 ? `, in steps of ${rule.stepKg} kg` : ""}.
+            Sold loose by the kilo. Minimum {leastKg} kg per fruit{rule.stepKg > 1 ? `, in steps of ${rule.stepKg} kg` : ""}.
           </p>
           {products.length === 0 ? (
             <p className="mt-4">No fruits are open for bulk ordering right now. Please contact SnoBite.</p>
